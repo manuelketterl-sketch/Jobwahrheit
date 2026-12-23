@@ -22,7 +22,8 @@ window.berufsuche = (() => {
   const FUELLWOERTER = new Set(['für', 'im', 'in', 'der', 'die', 'das', 'des', 'dem', 'den', 'und', 'am', 'an',
     'auf', 'bei', 'von', 'vom', 'mit', 'zum', 'zur', 'als', 'ein', 'eine', 'azubi', 'auszubildend', 'auszubildende',
     'auszubildender', 'ausbildung', 'lehrling', 'gelernt', 'gelernte', 'gelernter', 'staatlich', 'geprüft', 'geprüfte',
-    'geprüfter', 'anerkannt', 'anerkannte', 'anerkannter', 'examiniert', 'examinierte', 'examinierter']);
+    'geprüfter', 'anerkannt', 'anerkannte', 'anerkannter', 'examiniert', 'examinierte', 'examinierter',
+    'mitarbeiter', 'mitarbeiterin']);
 
   // Umgangssprache → amtliche Bezeichnung. Einfach erweiterbar:
   // links klein und ohne Bindestrich, rechts die Ziele in der Reihenfolge,
@@ -39,17 +40,27 @@ window.berufsuche = (() => {
     ...gruppe('lkw, lkw fahrer, lkwfahrer, trucker, kraftfahrer, fernfahrer, busfahrer, bus fahrer, fahrer', ['berufskraftfahrer', 'fahrer+personenbeförderung', 'servicefahrer']),
     ...gruppe('paketbote, paketzusteller, paketfahrer, zusteller, postbote, briefträger, briefzusteller, kurier, kurierfahrer, lieferfahrer, auslieferungsfahrer, bote', ['fachkraft+kurier', 'helfer+kurier', 'servicefahrer', 'fahrradkurier']),
     ...gruppe('lokführer, lokomotivführer, triebfahrzeugführer, zugführer', ['lokführer']),
+    ...gruppe('zugbegleiter, schaffner', ['kaufmann+verkehrsservice']),
+    ...gruppe('straßenbahnfahrer, tramfahrer', ['fachkraft+fahrbetrieb', 'fahrer+personenbeförderung']),
+    ...gruppe('zweiradmechaniker, fahrradmechaniker, fahrradmonteur, fahrradtechniker', ['zweiradmechatroniker']),
+    ...gruppe('motorradmechaniker', ['zweiradmechatroniker+motorrad', 'kraftfahrzeugmechatroniker+motorrad']),
+    ...gruppe('flugzeugmechaniker, flugzeugbauer', ['fluggerätmechaniker']),
+    ...gruppe('matrose, seemann', ['schiffsmechaniker', 'binnenschiffer']),
     ...gruppe('stewardess, steward', ['flugbegleiter']),
     // Lager und Logistik
-    ...gruppe('lagerist, lagerarbeiter, lagermitarbeiter, lagerhelfer, lagerfachkraft, lagerlogistiker, lager, kommissionierer, staplerfahrer, gabelstaplerfahrer, packer, verpacker', ['fachkraft+lagerlogistik', 'fachlagerist', 'helfer+lager']),
+    ...gruppe('lagerist, lagerarbeiter, lagermitarbeiter, lagerhelfer, lagerfachkraft, lagerlogistiker, lager, kommissionierer, staplerfahrer, gabelstaplerfahrer, packer, verpacker, logistik, versand', ['fachkraft+lagerlogistik', 'fachlagerist', 'helfer+lager']),
+    ...gruppe('umzugshelfer, möbelpacker', ['fachkraft+umzugsservice', 'helfer+lager']),
     ...gruppe('spediteur, speditionskaufmann, logistiker', ['kaufmann+spedition', 'fachkraft+lagerlogistik']),
     // IT
     ...gruppe('it, itler, informatiker, edv', ['fachinformatiker', 'informatiker', 'it-system']),
-    ...gruppe('programmierer, entwickler, software entwickler, anwendungsentwickler, webentwickler, app entwickler, softwareingenieur', ['softwareentwickler', 'fachinformatiker+anwendungsentwicklung']),
+    ...gruppe('programmierer, entwickler, software entwickler, anwendungsentwickler, webentwickler, app entwickler, softwareingenieur, developer, software developer, web developer, frontend developer, backend developer', ['softwareentwickler', 'fachinformatiker+anwendungsentwicklung']),
     ...gruppe('admin, administrator, systemadministrator, it administrator, it admin, netzwerkadministrator, netzwerktechniker, it support, it supporter, it techniker, systemintegrator', ['fachinformatiker+systemintegration', 'it-system']),
+    ...gruppe('it berater, it consultant, sap berater, sap consultant', ['it-beratung', 'fachinformatiker', 'consultant']),
     ...gruppe('informatikkaufmann', ['kaufmann+it-system']),
     // Büro und Verwaltung
-    ...gruppe('sekretär, büroangestellt, bürokraft, bürofachkraft, bürohilfe, bürokaufmann, büromitarbeiter, büroassistent, büro, sachbearbeiter, kaufmännisch angestellt, teamassistent, office manager', ['kaufmann+büromanagement', 'helfer+büro']),
+    ...gruppe('sekretär, büroangestellt, bürokraft, bürofachkraft, bürohilfe, bürokaufmann, büromitarbeiter, büroassistent, büro, sachbearbeiter, kaufmännisch angestellt, teamassistent, office manager, schulsekretär', ['kaufmann+büromanagement', 'helfer+büro']),
+    ...gruppe('vorstandsassistent, assistent geschäftsleiter, chefsekretär', ['managementassistent', 'sekretär/in', 'kaufmann+büromanagement']),
+    ...gruppe('immobilienverwalter, hausverwalter', ['objektverwalter', 'immobilienkaufmann']),
     ...gruppe('verwaltungsangestellt', ['verwaltungsfachangestellt']),
     ...gruppe('personaler, hr, hr manager, personalmanager, recruiter', ['personalreferent', 'personalsachbearbeiter', 'personalberater']),
     ...gruppe('empfangsdame, rezeptionist, rezeption', ['empfang']),
@@ -57,23 +68,31 @@ window.berufsuche = (() => {
     ...gruppe('lohnbuchhalter', ['lohn-+buchhalter']),
     // Gesundheit und Pflege
     ...gruppe('pflegefachkraft, pflegekraft, krankenschwester, krankenpfleger, pfleger, pflege, gesundheits krankenpfleger, pflegefachmann', ['pflegefachmann', 'pflegehelfer']),
-    ...gruppe('altenpfleger', ['pflegefachmann', 'altenpflegehelfer']),
+    ...gruppe('altenpfleger, altenpflege', ['pflegefachmann', 'altenpflegehelfer', 'helfer+altenpflege']),
+    ...gruppe('intensivpfleger, intensivschwester', ['fachkrankenpfleger+intensivpflege', 'pflegefachmann']),
+    ...gruppe('op schwester, op pfleger', ['operationstechnisch', 'pflegefachmann']),
     ...gruppe('kinderkrankenschwester, kinderkrankenpfleger', ['pflegefachmann', 'fachkinderkrankenpfleger']),
-    ...gruppe('pflegeassistent, pflegehilfskraft, schwesternhelfer', ['pflegehelfer']),
-    ...gruppe('arzthelfer, sprechstundenhilfe, mfa', ['medizinisch+fachangestellt']),
-    ...gruppe('zahnarzthelfer, zfa', ['zahnmedizinisch+fachangestellt']),
-    ...gruppe('tierarzthelfer, tfa', ['tiermedizinisch+fachangestellt']),
+    ...gruppe('pflegehelfer, pflegeassistent, pflegehilfskraft, schwesternhelfer', ['gesundheits- und krankenpflegehelfer', 'altenpflegehelfer', 'helfer+altenpflege', 'pflegeassistent']),
+    ...gruppe('arzthelfer, sprechstundenhilfe, mfa', ['medizinische/r fachangestellt']),
+    ...gruppe('zahnarzthelfer, zfa', ['zahnmedizinische/r fachangestellt']),
+    ...gruppe('tierarzthelfer, tfa', ['tiermedizinische/r fachangestellt']),
     ...gruppe('apothekenhelfer, pka', ['pharmazeutisch-kaufmännisch']),
     ...gruppe('pta', ['pharmazeutisch-technisch']),
-    ...gruppe('mta, mtla, mtra', ['medizinisch+technolog']),
+    ...gruppe('mta, mtla, mtra, medizinisch technisch assistent, röntgenassistent, radiologieassistent', ['medizinisch+technolog']),
     ...gruppe('ota', ['operationstechnisch']),
     ...gruppe('ata', ['anästhesietechnisch']),
     ...gruppe('sanitäter, rettungsassistent', ['notfallsanitäter', 'rettungssanitäter']),
     ...gruppe('physio, krankengymnast', ['physiotherapeut']),
     ...gruppe('hörgeräteakustiker', ['hörakustiker']),
+    ...gruppe('optiker', ['augenoptiker']),
+    ...gruppe('fußpfleger', ['podolog', 'kosmetiker']),
+    ...gruppe('chirurg', ['facharzt+chirurgie']),
+    ...gruppe('assistenzarzt, oberarzt', ['arzt/ärztin', 'facharzt']),
+    ...gruppe('medizinproduktberater', ['pharmareferent', 'außendienstmitarbeiter']),
     ...gruppe('doktor, mediziner', ['arzt']),
     // Handwerk, Bau und Produktion
     ...gruppe('elektriker, elektro, elektroinstallateur, elektrofachkraft', ['elektroniker']),
+    ...gruppe('elektromeister, elektrikermeister', ['elektrotechnikermeister']),
     ...gruppe('elektrotechniker', ['elektroniker', 'techniker+elektrotechnik']),
     ...gruppe('installateur, klempner, heizungsbauer, sanitär, shk, sanitärinstallateur, heizungsinstallateur, heizungsmonteur, gas wasser installateur, anlagenmechaniker shk', ['anlagenmechaniker+sanitär', 'klempner']),
     ...gruppe('spengler, flaschner', ['klempner', 'karosserie- und fahrzeugbau']),
@@ -85,42 +104,56 @@ window.berufsuche = (() => {
     ...gruppe('dreher, fräser, zerspaner, cnc, cnc dreher, cnc fräser', ['zerspanungsmechaniker', 'cnc-fachkraft']),
     ...gruppe('werkzeugmacher', ['werkzeugmechaniker']),
     ...gruppe('maschinenführer, maschinenbediener, anlagenführer, anlagenbediener', ['maschinen- und anlagenführer']),
-    ...gruppe('produktionshelfer, produktionsmitarbeiter, produktionsarbeiter, fabrikarbeiter, arbeiter, hilfsarbeiter', ['maschinen- und anlagenführer', 'helfer/in -']),
+    ...gruppe('produktionshelfer, produktionsmitarbeiter, produktionsarbeiter, fabrikarbeiter, fließbandarbeiter, montagehelfer, arbeiter, hilfsarbeiter, hilfskraft, produktion, montage', ['maschinen- und anlagenführer', 'helfer/in -']),
     ...gruppe('fliesenleger, plattenleger', ['fliesen-']),
     ...gruppe('anstreicher', ['maler/in und lackierer']),
     ...gruppe('gipser, verputzer', ['stuckateur']),
+    ...gruppe('fensterbauer, fenstermonteur', ['glaser+fenster', 'tischler']),
+    ...gruppe('rollladenbauer, rolladenbauer', ['rollladen']),
     ...gruppe('trockenbauer', ['trockenbau']),
-    ...gruppe('bauarbeiter, bauhelfer', ['helfer+bau', 'hochbaufacharbeiter', 'tiefbaufacharbeiter']),
+    ...gruppe('bauarbeiter, bauhelfer', ['helfer+hochbau', 'helfer+tiefbau', 'hochbaufacharbeiter', 'tiefbaufacharbeiter']),
     ...gruppe('baggerfahrer', ['baugeräteführer']),
     ...gruppe('kranfahrer', ['kranführer']),
     ...gruppe('landschaftsgärtner, galabauer, landschaftsbauer, garten landschaftsbauer', ['gärtner+landschaftsbau']),
     ...gruppe('haustechniker, facility manager, hauswart', ['hausmeister', 'hauswart']),
-    ...gruppe('putzmann, putzkraft, putzhilfe, reinigungskraft, reinigungsfachkraft, reinigungsmitarbeiter, raumpfleger, gebäudereiniger', ['gebäudereiniger', 'helfer+reinigung']),
+    ...gruppe('putzmann, putzkraft, putzhilfe, reinigungskraft, reinigungsfachkraft, reinigungsmitarbeiter, raumpfleger, gebäudereiniger, reinigung', ['gebäudereiniger', 'helfer+reinigung']),
     ...gruppe('müllmann, müllwerker, müllfahrer', ['kreislauf- und abfallwirtschaft', 'helfer+entsorgung']),
     ...gruppe('technisch zeichner', ['technisch+produktdesigner', 'technisch+systemplaner', 'bauzeichner']),
     ...gruppe('drucker', ['medientechnolog+druck']),
     // Handel und Gastronomie
-    ...gruppe('verkäufer, einzelhändler', ['kaufmann+einzelhandel']),
+    ...gruppe('verkäufer, einzelhändler, verkauf', ['verkäufer/in', 'kaufmann+einzelhandel', 'helfer+verkauf']),
     ...gruppe('bäckereiverkäufer, bäckereifachverkäufer', ['fachverkäufer+bäckerei']),
     ...gruppe('metzgereiverkäufer, fleischereifachverkäufer, fleischereiverkäufer', ['fachverkäufer+fleischerei']),
     ...gruppe('metzger, schlachter', ['fleischer']),
+    ...gruppe('regalauffüller, warenverräumer', ['helfer+verkauf']),
     ...gruppe('marktleiter', ['filialleiter']),
-    ...gruppe('schichtleiter, abteilungsleiter, gruppenleiter', ['gruppen-, teamleiter']),
+    ...gruppe('teamleiter, schichtleiter, abteilungsleiter, gruppenleiter', ['gruppen-, teamleiter']),
     ...gruppe('küchenhilfe, küchenhelfer, küchenkraft, spülkraft, spüler, tellerwäscher', ['helfer+küche', 'fachkraft+küche']),
-    ...gruppe('kellner, servicekraft, bedienung, restaurantfachmann, service', ['fachmann+restaurants', 'fachkraft+gastronomie']),
+    ...gruppe('kellner, servicekraft, bedienung, restaurantfachmann, service, gastronomie, gastro', ['fachmann+restaurants', 'fachkraft+gastronomie']),
+    ...gruppe('pizzabäcker', ['koch/köchin', 'helfer+küche']),
+    ...gruppe('fitnesscoach, personal trainer, trainer', ['fitnesstrainer']),
+    ...gruppe('fachkraft gastgewerbe', ['fachkraft+gastronomie', 'helfer+gastgewerbe']),
     ...gruppe('barista, thekenkraft, tresenkraft', ['barmixer', 'fachkraft+gastronomie']),
     ...gruppe('systemgastronom', ['fachmann+systemgastronomie']),
     ...gruppe('zimmermädchen, housekeeping, roomboy', ['helfer+hotel', 'hotelfachmann']),
-    ...gruppe('frisör', ['friseur']),
+    ...gruppe('eventmanager, event manager', ['event-manager', 'veranstaltungskaufmann']),
+    ...gruppe('veranstaltungstechniker', ['fachkraft+veranstaltungstechnik']),
+    ...gruppe('bademeister, schwimmmeister, rettungsschwimmer', ['fachangestellt+bäderbetriebe', 'badewärter']),
+    ...gruppe('bestatter', ['bestattungsfachkraft', 'bestatter/in']),
+    ...gruppe('frisör, frisöse, friseuse', ['friseur']),
     // Soziales und Bildung
     ...gruppe('kindergärtner, kita, kindergarten', ['erzieher', 'kinderpfleger']),
+    ...gruppe('kitaleiter, kita leiter', ['kindergartenleiter']),
     ...gruppe('tagesmutter, tagesvater, babysitter, nanny', ['kinderbetreuer', 'kinderpfleger']),
     ...gruppe('integrationshelfer, inklusionshelfer, schulassistent', ['schulbegleiter']),
     ...gruppe('betreuer, betreuungsassistent, seniorenbetreuer, betreuungskraft', ['alltagsbegleiter']),
     ...gruppe('streetworker', ['sozialarbeiter']),
+    ...gruppe('musiklehrer', ['musikpädagog']),
+    ...gruppe('realschullehrer, hauptschullehrer, mittelschullehrer, gesamtschullehrer', ['lehrer+sekundarstufe']),
+    ...gruppe('jugendbetreuer, jugendarbeiter', ['jugendpfleger', 'erzieher+jugend', 'sozialarbeiter']),
     ...gruppe('gymnasiallehrer', ['lehrer+gymnasien']),
     ...gruppe('berufsschullehrer', ['lehrer+berufliche']),
-    ...gruppe('sonderschullehrer, sonderpädagog, förderschullehrer', ['lehrer+förderschulen']),
+    ...gruppe('sonderschullehrer, sonderpädagoge, förderschullehrer', ['lehrer+förderschulen']),
     ...gruppe('lehrkraft', ['lehrer/in -']),
     // Sicherheit und Staat
     ...gruppe('polizist, polizeibeamt, polizei', ['polizeivollzugsbeamt']),
@@ -128,21 +161,31 @@ window.berufsuche = (() => {
     ...gruppe('bundeswehr', ['soldat', 'offizier']),
     ...gruppe('wachmann, security, security mitarbeiter, sicherheitsmann, sicherheitskraft, sicherheitsdienst, türsteher', ['sicherheitsmitarbeiter', 'fachkraft+schutz und sicherheit', 'schutz- und sicherheitskraft']),
     ...gruppe('gefängniswärter, justizvollzugsbeamt, jva beamt', ['beamt+justizvollzug']),
+    ...gruppe('finanzbeamt, steuerbeamt, finanzamt', ['beamt+steuerverwaltung', 'finanzwirt']),
+    ...gruppe('bibliothekar', ['fachangestellt+bibliothek', 'beamt+bibliothek']),
     ...gruppe('zöllner, zollbeamt, zoll', ['beamt+zoll']),
     ...gruppe('anwalt, jurist', ['rechtsanwalt']),
     ...gruppe('rechtsanwaltsgehilf, refa', ['rechtsanwaltsfachangestellt']),
     // Wirtschaft und Medien
     ...gruppe('banker, bankangestellt', ['bankkaufmann']),
-    ...gruppe('versicherungsvertreter, versicherungskaufmann, versicherungsfachmann', ['kaufmann+versicherungen', 'versicherungsmakler']),
-    ...gruppe('schadenregulierer, schadenmanager, schadensachbearbeiter', ['schadensregulierer']),
-    ...gruppe('vertriebler, vertriebsmitarbeiter, vertriebsmanager, sales manager, außendienst, außendienstler', ['außendienstmitarbeiter', 'vertriebsberater', 'vertriebsassistent']),
+    ...gruppe('makler', ['immobilienmakler', 'versicherungsmakler', 'finanzmakler']),
+    ...gruppe('versicherungsfachwirt, fachwirt versicherungen, fachwirt versicherungen finanzen', ['bachelor professional - versicherungen']),
+    ...gruppe('bankberater', ['kundenberater/in (bank', 'bankkaufmann']),
+    ...gruppe('versicherungsvertreter, versicherungskaufmann, versicherungsfachmann', ['kaufmann+versicherungen', 'versicherungsmakler', 'generalagent', 'fachmann+versicherungsvermittlung']),
+    ...gruppe('schadenregulierer, schadenaußenregulierer, schadenmanager, schadensachbearbeiter, schadenbearbeiter', ['schadensregulierer', 'versicherungssachbearbeiter']),
+    ...gruppe('kfz gutachter, kfz sachverständig, schadengutachter, schadensachverständig', ['kraftfahrzeugsachverständig', 'schadensregulierer']),
+    ...gruppe('gutachter, sachverständig', ['kraftfahrzeugsachverständig', 'bausachverständig', 'immobiliensachverständig']),
+    ...gruppe('versicherung, versicherungsangestellt', ['versicherungssachbearbeiter', 'kaufmann+versicherungen', 'versicherungsmakler', 'außendienstmitarbeiter']),
+    ...gruppe('vertriebler, vertrieb, vertriebsmitarbeiter, vertriebsmanager, sales manager, außendienst, außendienstler', ['außendienstmitarbeiter', 'vertriebsberater', 'vertriebsassistent']),
     ...gruppe('key account manager', ['account-manager']),
     ...gruppe('projektmanager', ['projektleiter']),
-    ...gruppe('marketingmanager, marketing manager', ['marketing']),
+    ...gruppe('marketing, marketingmanager, marketing manager', ['kaufmann+marketingkommunikation', 'onlinemarketing-manager', 'leiter+marketing', 'marketing']),
     ...gruppe('social media, social media manager, content creator', ['social-media-manager']),
     ...gruppe('berater, consultant', ['unternehmensberater', 'consultant']),
     ...gruppe('reiseverkehrskaufmann, reisebürokaufmann', ['tourismuskaufmann']),
-    ...gruppe('grafiker, grafikdesigner, grafik designer', ['mediengestalter', 'designer+grafik']),
+    ...gruppe('grafiker, grafikdesigner, grafik designer', ['designer+grafik', 'mediengestalter/in digital']),
+    ...gruppe('cutter, video editor, videoeditor', ['mediengestalter/in - bild und ton']),
+    ...gruppe('tontechniker', ['tonmeister', 'mediengestalter/in - bild und ton', 'fachkraft+veranstaltungstechnik']),
     ...gruppe('texter', ['redakteur']),
     // Natur
     ...gruppe('bauer', ['landwirt/in']),
@@ -156,6 +199,7 @@ window.berufsuche = (() => {
     [/^(.{4,}?)lehrer$/, 'lehrer'],
     [/^(.{4,}?)s?beamt$/, 'beamt'],
     [/^(.{4,}?)fachverkäufer$/, 'fachverkäufer'],
+    [/^(.{4,}?)s?fachwirt$/, 'fachwirt'],
     [/^(.{3,}?)[ns]?helfer$/, 'helfer']
   ];
 
@@ -164,7 +208,7 @@ window.berufsuche = (() => {
   const HAEUFIG = new Map([
     'elektroniker/in - energie- und gebäudetechnik', 'elektroniker/in - betriebstechnik',
     'kaufmann/-frau - büromanagement', 'kaufmann/-frau - einzelhandel', 'industriekaufmann/-frau',
-    'kaufmann/-frau - groß- und außenhandelsmanagement - großhandel',
+    'kaufmann/-frau - groß- und außenhandelsmanagement (großhandel)',
     'kraftfahrzeugmechatroniker/in - personenkraftwagentechnik',
     'fachinformatiker/in - systemintegration', 'fachinformatiker/in - anwendungsentwicklung',
     'pflegefachmann/-frau (ausbildung)', 'gesundheits- und krankenpflegehelfer/in', 'altenpflegehelfer/in',
@@ -174,15 +218,21 @@ window.berufsuche = (() => {
     'polizeivollzugsbeamter/-beamtin (mittlerer nichttechnischer dienst)', 'helfer/in - küche', 'helfer/in - reinigung',
     'fachverkäufer/in - lebensmittelhandwerk (bäckerei)', 'fachverkäufer/in - lebensmittelhandwerk (fleischerei)',
     'sozialversicherungsfachangestellte/r - allgemeine krankenversicherung',
-    'verwaltungsfachangestellte/r - kommunalverwaltung', 'ingenieur/in - bau', 'ingenieur/in - maschinenbau'
+    'verwaltungsfachangestellte/r - kommunalverwaltung', 'ingenieur/in - bau', 'ingenieur/in - maschinenbau',
+    'maschinen- und anlagenführer/in - metall-, kunststofftechnik', 'kundenberater/in (bank, sparkasse)',
+    'mediengestalter/in digital und print - digitalmedien', 'mediengestalter/in digital und print - printmedien',
+    'bankkaufmann/-frau', 'immobilienkaufmann/-frau', 'hotelfachmann/-frau', 'medizinische/r fachangestellte/r',
+    'mechatroniker/in', 'industriemechaniker/in', 'verkäufer/in', 'erzieher/in', 'friseur/in', 'koch/köchin'
   ].map((n, i) => [n, i]));
-  const haeufigkeit = n => HAEUFIG.has(n) ? HAEUFIG.get(n) : 999;
+  const haeufigkeit = n => HAEUFIG.has(n) ? HAEUFIG.get(n)
+    : /\(mittlerer/.test(n) ? 500 : /\(gehobener/.test(n) ? 501 : 999;
 
   const regexSicher = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   // „Erzieher*in (m/w/d)“ → „erzieher“, „LKW-Fahrer“ → „lkw fahrer“
   function normal(text) {
     return String(text || '').toLowerCase()
+      .replace(/(schwei|stra|gro|fu|gie|schlie)ss|(au)ss(?=en)/g, '$1$2ß')   // „Schweisser“, „Aussendienst“
       .replace(/\(\s*(?:[mwfdxi*]\s*[\/|,]?\s*)+\)/g, ' ')
       .replace(/[*:_\/]\s*-?(?:innen|in|frau|r|n)(?![a-zäöüß])/g, ' ')
       .replace(/[^a-z0-9äöüß+]+/g, ' ')
@@ -197,7 +247,10 @@ window.berufsuche = (() => {
       .replace(/ärztin(nen)?$/, 'arzt').replace(/köchin(nen)?$/, 'koch')
       .replace(/anwältin(nen)?$/, 'anwalt').replace(/bäuerin(nen)?$/, 'bauer')
       .replace(/(.{3,})frau(en)?$/, '$1mann')
+      .replace(/leitung$/, 'leiter')            // Pflegedienstleitung
+      .replace(/nicker(in)?$/, 'niker')         // häufiger Tippfehler: Elektronicker
       .replace(/(angestellt|beamt|beauftragt|sachverständig|gehilf|isch)(e|er|en|es|in|innen)$/, '$1');
+    if (/(og|äd)in(nen)?$/.test(w)) return w.replace(/in(nen)?$/, 'e');   // Pädagogin, Logopädin
     if (!/(medizin|latein|termin|verein|benzin|disziplin|magazin|stein|wein)$/.test(w))
       w = w.replace(/^(.{4,})in(nen)?$/, '$1');
     return w;
@@ -219,13 +272,14 @@ window.berufsuche = (() => {
       liste.push({ teile: t, malus });
     };
 
-    dazu([roh], 0);
-    if (woerter.length) dazu(woerter, 0.05);
-    if (grund.length) dazu(grund, 0.1);
-
     // Umgangssprache: ganze Eingabe, sonst Einträge, die so anfangen
     const formen = [norm, woerter.join(' '), grund.join(' ')];
     const direkt = formen.map(f => SYNONYME[f]).find(Boolean);
+
+    // Bei Kürzeln („IT“, „HR“) zählt die Wortliste mehr als der Buchstabenvergleich
+    dazu([roh], direkt && roh.length <= 3 ? 0.6 : 0);
+    if (woerter.length) dazu(woerter, 0.05);
+    if (grund.length) dazu(grund, 0.1);
     if (direkt) {
       direkt.forEach((ziel, i) => dazu(ziel.split('+'), 0.2 + i * 0.1));
     } else {
@@ -239,11 +293,10 @@ window.berufsuche = (() => {
     }
 
     // Zusammensetzungen zerlegen
-    if (grund.length === 1) {
-      for (const [regel, kopf] of ZERLEGEN) {
-        const t = grund[0].match(regel);
-        if (t) { dazu([kopf, t[1]], 0.4); break; }
-      }
+    const davor = grund.slice(0, -1), letztes = grund[grund.length - 1] || '';
+    for (const [regel, kopf] of ZERLEGEN) {
+      const t = letztes.match(regel);
+      if (t) { dazu([kopf, ...davor, t[1]], 0.4); break; }
     }
     return liste.slice(0, 7);
   }
@@ -255,29 +308,50 @@ window.berufsuche = (() => {
     return / - |\(/.test(kern) ? null : kern.split('/')[0].trim();
   }
 
-  function rang(name, liste, eingabe) {
+  // Kleiner ist besser. „sicher“: Alle gesuchten Teile stehen am Anfang eines
+  // Wortes. Nur solche Treffer werden ohne Auswahl übernommen.
+  function bewerten(name, liste, eingabe) {
     const n = name.toLowerCase();
-    let best = 99;
+    let best = 99, sicher = false;
     for (const m of liste) {
       if (!m.teile.every(t => n.includes(t))) continue;
       const erstes = m.teile[0];
       const amWortanfang = t => new RegExp('(^|[\\s\\-/(,])' + regexSicher(t)).test(n);
-      let r = n.startsWith(erstes) ? 0 : amWortanfang(erstes) ? 1 : 2;
+      const vorn = m.teile.map(amWortanfang);
+      // Ganzes Wort vor Wortanfang: „Chirurg“ meint nicht „Chirurgiemechaniker/in“
+      let r = n.startsWith(erstes) ? (/[a-zäöüß]/.test(n[erstes.length] || '') ? 0.5 : 0) : vorn[0] ? 1 : 2;
       // Weitere Teile mitten im Wort zählen weniger: Bei „Bauingenieur“ soll
       // „Ingenieur/in - Bau“ vor „Ingenieur/in - Fahrzeugbau“ stehen
-      if (!m.teile.slice(1).every(amWortanfang)) r += 0.3;
+      if (!vorn.slice(1).every(Boolean)) r += 0.3;
       // Der Beruf ohne Zusatz zuerst: „Erzieher/in“ vor „Erzieher/in - Jugend…“.
       // Nicht bei Umgangssprache – dort gibt die Wortliste die Reihenfolge vor.
       if (r === 0 && m.teile.length === 1 && m.malus < 0.2 && ohneZusatz(n) === erstes) r = -1;
+      // Spezialisierung, nach der niemand gefragt hat: „Teamleiter/in - Callcenter“
+      // soll nicht vor „Gruppen-, Teamleiter/in“ stehen
+      else if (m.teile.length === 1 && ohneZusatz(n) === null && !erstes.includes(' - ')) r += 0.25;
       if (n === erstes) r = -2;
-      best = Math.min(best, r + m.malus);
+      if (r + m.malus < best) { best = r + m.malus; sicher = vorn.every(Boolean); }
     }
     // Studiengänge, Sonderregelungen und Meistertitel nach hinten – außer
     // jemand sucht genau danach
     if (/\((grundständig|weiterführend|staatsexamen)/.test(n)) best += 3;
     if (/^fachpraktiker|§/.test(n)) best += 2.5;
     if (/bachelor professional|master professional|\(weiterbildung\)/.test(n) && !/meister|techniker|wirt/.test(eingabe)) best += 1.5;
-    return best;
+    return { _rang: best, _sicher: sicher };
+  }
+
+  // Fast die Hälfte der Berufe steht mehrfach in der Tabelle, jedes Mal mit
+  // einer anderen Gruppe: „Bäcker/in“ als Ausbildungsberuf, Weiterbildung und
+  // Studium. Dann stimmt keine Angabe sicher – also zeigen wir keine, statt
+  // zufällig „Studium“ neben den Bäcker zu schreiben.
+  function zusammenfassen(zeilen) {
+    const jeName = new Map();
+    for (const z of zeilen || []) {
+      const b = jeName.get(z.name);
+      if (!b) jeName.set(z.name, { ...z });
+      else if (b.berufsgruppe !== z.berufsgruppe) b.berufsgruppe = '';
+    }
+    return [...jeName.values()];
   }
 
   // Sucht Berufe. Liefert höchstens „max“ Treffer, der beste zuerst.
@@ -306,13 +380,11 @@ window.berufsuche = (() => {
     const antworten = await Promise.all(abfragen);
     if (antworten.every(a => a.error)) throw new Error('Suche nicht erreichbar');
 
-    const gesehen = new Set();
-    const treffer = [];
-    for (const b of antworten.flatMap(a => a.data || [])) {
-      if (gesehen.has(b.name)) continue;
-      gesehen.add(b.name);
-      treffer.push({ ...b, _rang: rang(b.name, liste, String(eingabe).toLowerCase()) });
-    }
+    const treffer = zusammenfassen(antworten.flatMap(a => a.data || []))
+      .map(b => ({ ...b, ...bewerten(b.name, liste, String(eingabe).toLowerCase()) }));
+    // „Journalist/in“ und „Journalist/in (Ausbildung)“ sind derselbe Beruf
+    const namen = new Set(treffer.map(b => b.name));
+    for (const b of treffer) if (/ \(Ausbildung\)$/.test(b.name) && namen.has(b.name.slice(0, -13))) b._rang += 1.2;
     return treffer
       .filter(b => b._rang < 90)
       .sort((a, b) => a._rang - b._rang
@@ -327,10 +399,14 @@ window.berufsuche = (() => {
     const e = String(eingabe || '').toLowerCase().trim();
     const genau = treffer.find(b => b.name.toLowerCase() === e);
     if (genau) return genau;
-    if (treffer.length === 1) return treffer[0];
-    // Der erste fängt mit dem Gesuchten an und passt deutlich besser als alle anderen
-    return treffer[0]._rang < 1 && treffer[1]._rang - treffer[0]._rang >= 1 ? treffer[0] : null;
+    const [erster, zweiter] = treffer;
+    if (!erster._sicher) return null;
+    // Der einzige – oder er passt deutlich besser als alle anderen
+    return !zweiter || (erster._rang < 1 && zweiter._rang - erster._rang > 0.95) ? erster : null;
   }
+
+  // Der beste Treffer, sofern er wirklich zum Begriff passt
+  const passend = treffer => treffer[0] && treffer[0]._sicher && treffer[0]._rang < 0.8 ? treffer[0] : null;
 
   // ════════════════════════════════════════
   // SUCHFELD MIT VORSCHLAGSLISTE
@@ -411,10 +487,13 @@ window.berufsuche = (() => {
       z.setAttribute('aria-selected', 'false');
       const name = document.createElement('span');
       name.textContent = b.name;
-      const art = document.createElement('span');
-      art.className = 'tag';
-      art.textContent = b.berufsgruppe || '';
-      z.append(name, art);
+      z.append(name);
+      if (b.berufsgruppe && b.berufsgruppe !== 'Beruf') {
+        const art = document.createElement('span');
+        art.className = 'tag';
+        art.textContent = b.berufsgruppe;
+        z.append(art);
+      }
       z.addEventListener('click', () => waehlen(b));
       return z;
     }
@@ -550,5 +629,5 @@ window.berufsuche = (() => {
     return { abschicken, aufloesen, schliessen, setzen: name => { uebernommen = name; ergebnis = { text: '', treffer: [] }; } };
   }
 
-  return { suchen, eindeutig, muster, feld };
+  return { suchen, eindeutig, passend, muster, zusammenfassen, feld };
 })();

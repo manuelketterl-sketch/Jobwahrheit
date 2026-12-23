@@ -388,6 +388,7 @@ h1 em { color: var(--accent); font-style: normal; }
   border-radius: 99px; padding: .4rem 1rem;
   font-size: .82rem; color: rgba(255,255,255,.85); backdrop-filter: blur(8px);
 }
+.beruf-pill[hidden] { display: none; }
 .beruf-score-row {
   display: flex; gap: 2.5rem; margin-top: 2.5rem; flex-wrap: wrap; position: relative; z-index: 1;
 }

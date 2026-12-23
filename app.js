@@ -1470,9 +1470,10 @@ async function oeffneBerufPerSlug(slug, ausVerlauf) {
     const { data } = await sb.from('berufe')
       .select('name, berufsgruppe, dkz_id')
       .eq('slug', decodeURIComponent(slug))
-      .limit(1);
-    if (data?.length) {
-      showBeruf(data[0].name, data[0].berufsgruppe, data[0].dkz_id || '', ausVerlauf);
+      .limit(10);
+    const [b] = berufsuche.zusammenfassen(data);
+    if (b) {
+      showBeruf(b.name, b.berufsgruppe, b.dkz_id || '', ausVerlauf);
       return true;
     }
   } catch { /* fällt unten durch */ }
@@ -1569,7 +1570,9 @@ function showBeruf(name, berufsgruppe, dkzId, ausVerlauf) {
 
   // Berufsgruppe im Header aktualisieren (akzeptiert Code ODER lesbaren Namen)
   const bgLabel = BERUFSGRUPPEN[String(berufsgruppe)] || berufsgruppe || 'Beruf';
-  document.querySelector('.beruf-pill').textContent = '🎓 ' + bgLabel;
+  const pille = document.querySelector('.beruf-pill');
+  pille.textContent = '🎓 ' + bgLabel;
+  pille.hidden = bgLabel === 'Beruf';   // Gruppe unbekannt oder nicht eindeutig
   const bcGruppe = document.getElementById('beruf-breadcrumb-gruppe');
   if (bcGruppe) {
     const plural = {
@@ -1643,23 +1646,15 @@ async function loadSpezialisierungen(name) {
       .from('berufe')
       .select('name, berufsgruppe, dkz_id')
       .ilike('name_lower', basis.toLowerCase() + '%')
-      .limit(24);
+      .limit(120);
 
     if (error || !data || !data.length) {
       widget.style.display = 'none';
       return;
     }
 
-    // Duplikate entfernen: gleicher Name kann in mehreren Berufsgruppen
-    // vorkommen – jeden Namen nur einmal anzeigen
-    const gesehen = new Set();
-    const eindeutig = [];
-    for (const b of data) {
-      if (!gesehen.has(b.name)) {
-        gesehen.add(b.name);
-        eindeutig.push(b);
-      }
-    }
+    // Gleicher Name kann in mehreren Berufsgruppen vorkommen – nur einmal zeigen
+    const eindeutig = berufsuche.zusammenfassen(data);
 
     if (eindeutig.length < 2) {
       widget.style.display = 'none';
@@ -1782,10 +1777,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   const alterName = alterParameter || (hash.startsWith('#beruf=') ? decodeURIComponent(hash.slice(7)) : null);
   if (alterName) {
     try {
-      const { data } = await sb.from('berufe').select('name, berufsgruppe, dkz_id').ilike('name', alterName).limit(1);
-      if (data?.length) {
+      const { data } = await sb.from('berufe').select('name, berufsgruppe, dkz_id').ilike('name', alterName).limit(10);
+      const [b] = berufsuche.zusammenfassen(data);
+      if (b) {
         history.replaceState({ seite: 'home' }, '', '/');
-        showBeruf(data[0].name, data[0].berufsgruppe, data[0].dkz_id || '');
+        showBeruf(b.name, b.berufsgruppe, b.dkz_id || '');
         return;
       }
     } catch { /* weiter zur Startseite */ }
@@ -1887,58 +1883,6 @@ function protokolliereSuche(begriff, trefferAnzahl) {
 // der seine eigene Stellenbezeichnung eingibt, trotzdem beim richtigen Beruf.
 // ════════════════════════════════════════
 
-// Sucht zu einer Bezeichnung der Jobbörse den passenden Beruf bei uns.
-// Die beiden Systeme schreiben nicht gleich: die Jobbörse sagt
-// "Versicherungskaufmann/-frau", unsere Tabelle "Kaufmann/-frau -
-// Versicherungen und Finanzanlagen".
-async function findeBerufZuBezeichnung(bezeichnung, nurGenau) {
-  const hole = async (muster, limit = 10) => {
-    try {
-      const { data } = await sb.from('berufe')
-        .select('name, berufsgruppe, dkz_id').ilike('name', muster).limit(limit);
-      return data || [];
-    } catch { return []; }
-  };
-
-  // 1. Wortgleich
-  let t = await hole(bezeichnung, 1);
-  if (t.length) return t[0];
-
-  // 2. Ohne Klammerzusatz, auch als Wortanfang
-  const schlicht = bezeichnung.replace(/\s*\([^)]*\)/g, '').trim();
-  if (!schlicht) return null;
-  t = await hole(schlicht + '%', 1);
-  if (t.length) return t[0];
-
-  // Beim Durchgehen mehrerer Kandidaten hier aufhören – der unschärfere
-  // Teil unten würde sonst beim ersten Kandidaten irgendetwas finden.
-  if (nurGenau) return null;
-
-  // 3. Zusammengesetzte Wörter schrittweise kürzen.
-  //    "Versicherungskaufmann" → "Versicherung" findet den Kaufmann.
-  const woerter = schlicht.split(/[^A-Za-zÄÖÜäöüß]+/).filter(w => w.length >= 5);
-  const laengste = [...woerter].sort((a, b) => b.length - a.length).slice(0, 2);
-
-  for (const wort of laengste) {
-    const staemme = [...new Set([wort, wort.slice(0, 12), wort.slice(0, 10), wort.slice(0, 8)])]
-      .filter(s => s.length >= 7);
-    for (const stamm of staemme) {
-      const kandidaten = await hole('%' + stamm + '%', 10);
-      if (!kandidaten.length) continue;
-      // Von mehreren Kandidaten den nehmen, der die übrigen Wörter mitbringt
-      const rest = woerter.filter(w => w !== wort).map(w => w.toLowerCase().slice(0, 6));
-      let beste = kandidaten[0], bestwert = -1;
-      for (const k of kandidaten) {
-        const n = k.name.toLowerCase();
-        const wert = rest.filter(r => n.includes(r)).length;
-        if (wert > bestwert) { bestwert = wert; beste = k; }
-      }
-      return beste;
-    }
-  }
-  return null;
-}
-
 // Merkt sich die gerade vorgeschlagene Zuordnung. Gespeichert wird sie erst,
 // wenn der Besucher den Vorschlag auch anklickt – siehe suchfelderEinrichten().
 let offenesSynonym = null;
@@ -1990,25 +1934,25 @@ async function berufUeberStellenanzeigen(begriff, nochAktuell) {
   }
   if (!hauptberuf || !nochAktuell()) return null;
 
-  // 3. Auf einen Beruf bei uns abbilden.
-  //    Die Jobbörse nennt mehrere Berufe pro Suchbegriff und nicht jeder
-  //    steht bei uns. Bei "Schadensachbearbeiter" ist der häufigste
-  //    "Versicherungskaufmann/-frau" (haben wir nicht), der drittplatzierte
-  //    "Schadensregulierer/in" aber schon – und der passt sogar besser.
-  let beruf = null;
+  // 3. Auf einen Beruf bei uns abbilden. Die beiden Systeme schreiben nicht
+  //    gleich: Die Jobbörse sagt "Versicherungskaufmann/-frau", unsere Tabelle
+  //    "Kaufmann/-frau - Versicherungen und Finanzanlagen". Damit kommt die
+  //    normale Suche zurecht. Sie nennt außerdem mehrere Berufe pro Begriff,
+  //    den häufigsten zuerst – der erste, den wir gut treffen, gewinnt.
+  let beruf = null, naechstbester = null;
   if (gemerkt && gemerkt.beruf_name) {
     const { data } = await sb.from('berufe')
-      .select('name, berufsgruppe, dkz_id').eq('name', gemerkt.beruf_name).limit(1);
-    beruf = data && data[0];
+      .select('name, berufsgruppe, dkz_id').eq('name', gemerkt.beruf_name).limit(10);
+    beruf = berufsuche.zusammenfassen(data)[0];
   }
-  if (!beruf) {
-    for (const k of (kandidaten.length ? kandidaten : [hauptberuf])) {
-      beruf = await findeBerufZuBezeichnung(k, true);  // nur exakt/Wortanfang
-      if (beruf) { hauptberuf = k; break; }
-    }
+  for (const k of (kandidaten.length ? kandidaten : [hauptberuf]).slice(0, 3)) {
+    if (beruf || !nochAktuell()) break;
+    const treffer = await berufsuche.suchen(sb, k, 5);
+    beruf = berufsuche.passend(treffer);
+    if (beruf) hauptberuf = k;
+    naechstbester = naechstbester || treffer[0];
   }
-  // Erst wenn keiner davon passt: der unschärfere Versuch über Wortstämme
-  if (!beruf) beruf = await findeBerufZuBezeichnung(hauptberuf);
+  beruf = beruf || naechstbester;
   if (!beruf || !nochAktuell()) return null;
 
   // 4. Zuordnung vormerken. Gespeichert wird sie erst, wenn der Besucher
@@ -2018,7 +1962,7 @@ async function berufUeberStellenanzeigen(begriff, nochAktuell) {
   const anzahl = stellen > 0
     ? `Zu „${begriff}“ gibt es gerade ${stellen.toLocaleString('de-DE')} Stellenangebot${stellen === 1 ? '' : 'e'}. `
     : '';
-  return { hinweis: anzahl + 'In unserer Liste heißt der Beruf:', beruf };
+  return { hinweis: anzahl + 'Am ehesten passt:', beruf };
 }
 
 // ════════════════════════════════════════
@@ -2041,21 +1985,13 @@ async function loadAehnlicheBerufe(dkzId) {
       .from('berufe')
       .select('name, berufsgruppe, dkz_id')
       .ilike('name_lower', '%' + stamm.toLowerCase().slice(0, Math.max(4, stamm.length - 2)) + '%')
-      .limit(30);
+      .limit(120);
 
     if (error || !data?.length) { widget.style.display = 'none'; return; }
 
-    // Duplikate und den aktuellen Beruf entfernen
-    const gesehen = new Set([name]);
-    const treffer = [];
-    for (const b of data) {
-      if (gesehen.has(b.name)) continue;
-      // Spezialisierungen (gleicher Stamm mit Bindestrich) hat schon das andere Widget
-      if (basisName(b.name) === basisName(name)) continue;
-      gesehen.add(b.name);
-      treffer.push(b);
-      if (treffer.length >= 5) break;
-    }
+    // Ohne Spezialisierungen (gleicher Stamm) – die hat schon das andere Widget
+    const treffer = berufsuche.zusammenfassen(data)
+      .filter(b => basisName(b.name) !== basisName(name)).slice(0, 5);
 
     if (!treffer.length) { widget.style.display = 'none'; return; }
 

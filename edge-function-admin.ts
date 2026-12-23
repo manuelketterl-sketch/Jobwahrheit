@@ -246,7 +246,7 @@ Deno.serve(async (req) => {
   // ── Einstellung umschalten ──
   if (aktion === 'einstellung') {
     const schluessel = String(body.schluessel || '')
-    const erlaubt = ['mail_tagesbericht', 'mail_sofort_firma', 'mail_sofort_stelle', 'mail_sofort_meldung']
+    const erlaubt = ['mail_tagesbericht', 'mail_sofort_bewertung', 'mail_sofort_firma', 'mail_sofort_stelle', 'mail_sofort_meldung']
     if (!erlaubt.includes(schluessel)) return json({ ok: false, error: 'Unbekannte Einstellung' }, 400)
 
     const { error } = await supabase.from('einstellungen').upsert([{
@@ -403,8 +403,8 @@ Deno.serve(async (req) => {
     firmen, stellen, einstellungen
   ] = await Promise.all([
     supabase.from('meldungen').select('*').order('created_at', { ascending: false }).limit(200),
-    supabase.from('bewertungen').select('*').order('created_at', { ascending: false }).limit(25),
-    supabase.from('diskussionen').select('*').order('created_at', { ascending: false }).limit(15),
+    supabase.from('bewertungen').select('*').order('created_at', { ascending: false }).limit(200),
+    supabase.from('diskussionen').select('*').order('created_at', { ascending: false }).limit(100),
     supabase.from('newsletter_abos').select('bestaetigt, beruf_name, abo_bewertungen, abo_stellen'),
     supabase.from('bewertungen').select('id', { count: 'exact', head: true }),
     supabase.from('berufe').select('id', { count: 'exact', head: true }),
@@ -499,7 +499,7 @@ Deno.serve(async (req) => {
 
   // Einstellungen als einfaches Objekt (fehlende gelten als aktiv)
   const einst: Record<string, boolean> = {
-    mail_tagesbericht: true, mail_sofort_firma: true,
+    mail_tagesbericht: true, mail_sofort_bewertung: true, mail_sofort_firma: true,
     mail_sofort_stelle: true, mail_sofort_meldung: true
   }
   ;(einstellungen.data || []).forEach((e: any) => { einst[e.schluessel] = e.wert !== false })

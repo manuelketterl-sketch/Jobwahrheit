@@ -8,10 +8,11 @@ const corsHeaders = {
 
 // ── Rate Limits pro IP und Stunde ──
 const LIMITS: Record<string, number> = {
-  bewertung: 3,
+  // Zehn statt drei: In Mobilfunknetzen, Betrieben und Schulen teilen sich
+  // viele Leute eine Adresse – gerade die kommen über unsere Anzeigen.
+  bewertung: 10,
   diskussion: 5,
   antwort: 15,
-  newsletter: 5,
   meldung: 10,
   suche: 120,
   synonym: 20,
@@ -139,6 +140,55 @@ async function sendeMail(an: string, betreff: string, text: string): Promise<boo
   } catch { return false }
 }
 
+// ── Erlaubte Auswahlwerte ──
+// Dieselben wie im Formular (index.html). Wer die Funktion direkt aufruft,
+// konnte hier sonst beliebigen Text unterbringen, an der Prüfung auf Links
+// und Kontaktdaten vorbei.
+const BERUFSJAHRE = ['Unter 1 Jahr', '1–3 Jahre', '3–5 Jahre', '5–10 Jahre', 'Über 10 Jahre']
+const REGIONEN = ['Baden-Württemberg', 'Bayern', 'Berlin', 'Brandenburg', 'Bremen', 'Hamburg', 'Hessen',
+  'Mecklenburg-Vorpommern', 'Niedersachsen', 'Nordrhein-Westfalen', 'Rheinland-Pfalz', 'Saarland', 'Sachsen',
+  'Sachsen-Anhalt', 'Schleswig-Holstein', 'Thüringen', 'Österreich', 'Schweiz', 'Anderes Land']
+const SKILLS = ['Stressresistenz', 'Geduld', 'Eigeninitiative', 'Selbstorganisation', 'Lernbereitschaft',
+  'Durchsetzungsvermögen', 'Flexibilität', 'Sorgfalt', 'Entscheidungsfreude', 'Frustrationstoleranz',
+  'Teamarbeit', 'Kommunikation', 'Kundenumgang', 'Konfliktfähigkeit', 'Empathie', 'Verhandlungsgeschick',
+  'Führung', 'Beratung', 'Technisches Verständnis', 'Handwerkliches Geschick', 'Problemlösung',
+  'Analytisches Denken', 'Zahlenverständnis', 'Rechtskenntnisse', 'IT-Kenntnisse', 'Fremdsprachen',
+  'Dokumentation', 'Planung & Koordination', 'Kreativität', 'Verkaufstalent', 'Körperliche Ausdauer',
+  'Schichtdienst', 'Überstunden', 'Reisebereitschaft', 'Zeitdruck', 'Verantwortung', 'Alleinarbeit',
+  'Bildschirmarbeit']
+const auswahl = (v: any, erlaubt: string[]): string | null => erlaubt.includes(v) ? v : null
+
+// Automatisch vergebenes Kürzel („Elektroniker_472“). Anderes nehmen wir nicht an.
+const kuerzel = (v: any): string => /^[A-Za-zÄÖÜäöüß]{1,40}_\d{3}$/.test(String(v || '')) ? String(v) : 'Anonym'
+
+// Amtlicher Name aus unserer Liste oder null. Beiträge zu Berufen, die es bei
+// uns nicht gibt, stünden auf keiner Seite.
+async function amtlicherBeruf(supabase: any, name: string | null): Promise<string | null> {
+  if (!name) return null
+  const { data } = await supabase.from('berufe').select('name').eq('name', name).limit(1)
+  return data?.[0]?.name ?? null
+}
+
+// Meldet dem Betreiber etwas Neues per Mail. Fehler halten nichts auf.
+async function betreiberInformieren(typ: string, daten: Record<string, unknown>) {
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/benachrichtigung`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ art: 'sofort', typ, daten })
+    })
+  } catch { /* nicht kritisch */ }
+}
+
+// Technische Fehlertexte gehören ins Protokoll, nicht zum Besucher
+function speicherFehler(error: any) {
+  console.error('Speichern fehlgeschlagen', error?.code, error?.message)
+  return fail('Speichern fehlgeschlagen. Bitte versuch es gleich nochmal.', 500)
+}
+
 function str(v: any, max: number): string | null {
   if (typeof v !== 'string') return null
   const t = v.trim()
@@ -207,9 +257,10 @@ Deno.serve(async (req) => {
   const d = body.data || {}
 
   if (action === 'bewertung') {
-    const beruf_name = str(d.beruf_name, 200)
+    const beruf_name = await amtlicherBeruf(supabase, str(d.beruf_name, 200))
     const bewertung_gesamt = Number(d.bewertung_gesamt)
-    if (!beruf_name) return fail('Berufsbezeichnung fehlt')
+    if (!beruf_name) return fail('Bitte wähl deinen Beruf aus der Liste aus.')
+    if (typeof d.weiterempfehlung !== 'boolean') return fail('Bitte sag noch, ob du den Beruf weiterempfiehlst.')
     if (!Number.isInteger(bewertung_gesamt) || bewertung_gesamt < 1 || bewertung_gesamt > 5)
       return fail('Gesamtbewertung muss 1–5 sein')
 
@@ -217,8 +268,9 @@ Deno.serve(async (req) => {
     const bewertung_erwartung = Number.isInteger(Number(d.bewertung_erwartung)) &&
       d.bewertung_erwartung >= 1 && d.bewertung_erwartung <= 10 ? Number(d.bewertung_erwartung) : null
 
-    let gehalt: number | null = parseInt(d.gehalt_brutto)
-    if (isNaN(gehalt) || gehalt < 0 || gehalt > 100000) gehalt = null
+    // Brutto im Monat. Dieselben Grenzen wie im Formular
+    let gehalt: number | null = Math.round(Number(d.gehalt_brutto))
+    if (!Number.isFinite(gehalt) || gehalt < 100 || gehalt > 30000) gehalt = null
 
     // Sonderzahlungen in Monatsgehältern, in halben Schritten von 0 bis 6.
     // null = keine Angabe, 0 = ausdrücklich keine Sonderzahlungen.
@@ -230,8 +282,7 @@ Deno.serve(async (req) => {
 
     let skills: string[] | null = null
     if (Array.isArray(d.skills)) {
-      skills = d.skills.filter((s: any) => typeof s === 'string')
-        .map((s: string) => s.trim().slice(0, 50)).filter(Boolean).slice(0, 15)
+      skills = [...new Set(d.skills as string[])].filter(s => SKILLS.includes(s))
       if (!skills.length) skills = null
     }
 
@@ -244,8 +295,8 @@ Deno.serve(async (req) => {
     const loeschcode = neuerLoeschcode()
     const zeile: Record<string, unknown> = {
       beruf_name,
-      berufsjahre: str(d.berufsjahre, 50),
-      region: str(d.region, 50),
+      berufsjahre: auswahl(d.berufsjahre, BERUFSJAHRE),
+      region: auswahl(d.region, REGIONEN),
       was_erwartet,
       bewertung_erwartung,
       alltag_vs_stelle,
@@ -253,9 +304,9 @@ Deno.serve(async (req) => {
       gehalt_brutto: gehalt,
       bonus_monatsgehaelter: bonus,
       bewertung_gesamt,
-      weiterempfehlung: !!d.weiterempfehlung,
+      weiterempfehlung: d.weiterempfehlung,
       freitext,
-      anon_name: str(d.anon_name, 50) || 'Anonym',
+      anon_name: kuerzel(d.anon_name),
       hilfreich: 0
     }
     let mitCode = true
@@ -268,9 +319,16 @@ Deno.serve(async (req) => {
       mitCode = false
       ;({ error } = await supabase.from('bewertungen').insert([zeile]))
     }
-    if (error) return fail('Speichern fehlgeschlagen: ' + error.message, 500)
+    if (error) return speicherFehler(error)
 
     await supabase.from('submissions_log').insert([{ ip_hash: ipHash, aktion: action }])
+
+    // Bewertungen erscheinen sofort – deshalb erfährt es der Betreiber auch
+    // gleich. Läuft nach der Antwort weiter, damit niemand darauf wartet.
+    const mail = betreiberInformieren('bewertung', {
+      beruf_name, bewertung_gesamt, was_erwartet, alltag_vs_stelle, freitext
+    })
+    ;(globalThis as any).EdgeRuntime?.waitUntil?.(mail)
     return ok(mitCode ? { loeschcode } : {})
   }
 
@@ -316,44 +374,30 @@ Deno.serve(async (req) => {
     if (!titel) return fail('Titel fehlt')
     const inhalt = str(d.inhalt, 3000)
     if (enthaeltKontaktdaten(titel, inhalt)) return fail(HINWEIS_KONTAKTDATEN)
+    const beruf_name = await amtlicherBeruf(supabase, str(d.beruf_name, 200))
+    if (!beruf_name) return fail('Diesen Beruf kennen wir nicht.')
     const { error } = await supabase.from('diskussionen').insert([{
-      beruf_name: str(d.beruf_name, 200) || 'Allgemein',
+      beruf_name,
       titel,
       inhalt,
-      anon_name: str(d.anon_name, 50) || 'Anonym',
+      anon_name: kuerzel(d.anon_name),
       upvotes: 0
     }])
-    if (error) return fail('Speichern fehlgeschlagen: ' + error.message, 500)
+    if (error) return speicherFehler(error)
   }
 
   else if (action === 'antwort') {
     const inhalt = str(d.inhalt, 3000)
     const diskussion_id = str(d.diskussion_id, 60)
-    if (!inhalt || !diskussion_id) return fail('Antwort unvollständig')
+    if (!inhalt || !diskussion_id || !UUID.test(diskussion_id)) return fail('Antwort unvollständig')
     if (enthaeltKontaktdaten(inhalt)) return fail(HINWEIS_KONTAKTDATEN)
     const { error } = await supabase.from('diskussion_antworten').insert([{
       diskussion_id,
       inhalt,
-      anon_name: str(d.anon_name, 50) || 'Anonym',
+      anon_name: kuerzel(d.anon_name),
       upvotes: 0
     }])
-    if (error) return fail('Speichern fehlgeschlagen: ' + error.message, 500)
-  }
-
-  else if (action === 'newsletter') {
-    const email = str(d.email, 200)?.toLowerCase()
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Ungültige E-Mail')
-    if (!d.abo_bewertungen && !d.abo_stellen) return fail('Keine Benachrichtigung gewählt')
-    const { error } = await supabase.from('newsletter_abos').insert([{
-      email,
-      beruf_name: str(d.beruf_name, 200) || 'Allgemein',
-      abo_bewertungen: !!d.abo_bewertungen,
-      abo_stellen: !!d.abo_stellen
-    }])
-    if (error) {
-      if (error.code === '23505') return ok({ duplicate: true })
-      return fail('Speichern fehlgeschlagen: ' + error.message, 500)
-    }
+    if (error) return speicherFehler(error)
   }
 
   else if (action === 'suche') {
@@ -362,7 +406,7 @@ Deno.serve(async (req) => {
     const treffer = Number.isInteger(Number(d.treffer)) ? Number(d.treffer) : 0
     // geoeffnet = Name des Berufs, den der Besucher danach aufgerufen hat.
     // Daraus speist sich später die Sitemap (häufig geöffnete Berufe).
-    const geoeffnet = str(d.geoeffnet, 200)
+    const geoeffnet = await amtlicherBeruf(supabase, str(d.geoeffnet, 200))
     await supabase.from('suchanfragen').insert([{
       begriff,
       begriff_lower: begriff.toLowerCase(),
@@ -424,7 +468,7 @@ Deno.serve(async (req) => {
     if (grund === null) {
       if (!bewertung_id) return fail('Bewertungs-ID fehlt')
       const { error } = await supabase.from('meldungen').insert([{ bewertung_id }])
-      if (error) return fail('Speichern fehlgeschlagen: ' + error.message, 500)
+      if (error) return speicherFehler(error)
     } else {
       if (grund.length < 10) return fail('Bitte beschreib kurz, was an dem Inhalt nicht in Ordnung ist.')
       if (!d.richtig) return fail('Bitte bestätige, dass deine Angaben richtig sind.')
@@ -441,7 +485,7 @@ Deno.serve(async (req) => {
         // Die neuen Spalten kommen mit supabase-schutz-und-meldungen.sql
         if (/column|schema cache/i.test(error.message || ''))
           return fail('Das Meldeformular ist noch nicht eingerichtet. Bitte schreib an info@jobinsides.de.', 503)
-        return fail('Speichern fehlgeschlagen: ' + error.message, 500)
+        return speicherFehler(error)
       }
 
       // Eingangsbestätigung (Art. 16 Abs. 4 DSA). Der gemeldete Text und die
@@ -458,22 +502,13 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Betreiber sofort informieren (Fehler hier blockieren die Meldung nicht)
-    try {
-      let bw: any = null
-      if (bewertung_id) {
-        ({ data: bw } = await supabase.from('bewertungen')
-          .select('beruf_name, freitext').eq('id', bewertung_id).maybeSingle())
-      }
-      await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/benachrichtigung`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ art: 'sofort', typ: 'meldung', daten: { ...(bw || {}), art, grund } })
-      })
-    } catch { /* Benachrichtigung ist nicht kritisch */ }
+    // Betreiber sofort informieren
+    let bw: any = null
+    if (bewertung_id) {
+      ({ data: bw } = await supabase.from('bewertungen')
+        .select('beruf_name, freitext').eq('id', bewertung_id).maybeSingle())
+    }
+    await betreiberInformieren('meldung', { ...(bw || {}), art, grund })
 
     await supabase.from('submissions_log').insert([{ ip_hash: ipHash, aktion: action }])
     return ok({ bestaetigt })

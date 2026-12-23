@@ -42,6 +42,27 @@ function findeArbeitgeber(s: any): string | null {
   return null
 }
 
+// ── Suchbegriff für die Jobbörse ──
+// Aus "Kaufmann/-frau - Einzelhandel" wird "Kaufmann Einzelhandel", dazu als
+// Rückfall "Kaufmann". Früher fiel alles nach dem Bindestrich weg: Auf der
+// Seite für Kaufleute im Einzelhandel standen dann Bürostellen und bei
+// "Helfer/in - Reinigung" Jobs im Metallbau.
+function suchbegriffe(beruf: string): string[] {
+  const schlicht = (t: string) => t
+    .replace(/\([^)]*\)/g, ' ')          // "(Ausbildung)", "(§66 BBiG …)"
+    .split(' / ')[0]                     // "Sozialarbeiter/in / Sozialpädagoge/…"
+    .replace(/\/-?[a-zäöüß]+/gi, '')     // "/in", "/-frau", "/Köchin"
+    .replace(/\s+/g, ' ')
+    .trim()
+  const [kopf, ...zusatz] = beruf.split(/\s[-–—]\s/).map(schlicht).filter(Boolean)
+  if (!kopf) return [beruf]
+  if (!zusatz.length) return [kopf]
+  const genau = kopf + (/^fachkraft$/i.test(kopf) ? ' für ' : ' ') + zusatz[0]
+  // Allein sagen diese Wörter nichts – dann lieber keine Stelle als eine falsche
+  const allgemein = /^(kaufmann|fachkraft|fachmann|fachangestellte|helfer|ingenieur|techniker|lehrer|beamter|meister|leiter|berater|assistent|fachverkäufer|facharzt|fachwirt|betriebswirt|industriemeister|vorarbeiter|fahrer|soldat)$/i
+  return allgemein.test(kopf) ? [genau] : [genau, kopf]
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ ok: false, error: 'Nur POST erlaubt' }, 405)
@@ -52,15 +73,8 @@ Deno.serve(async (req) => {
   const beruf = String(body.beruf || '').trim().slice(0, 200)
   if (!beruf) return json({ ok: false, error: 'Beruf fehlt' }, 400)
 
-  // Berufsnamen für die Jobbörse aufbereiten:
-  // "Kraftfahrzeugmechatroniker/in - Personenkraftwagentechnik" → "Kraftfahrzeugmechatroniker"
-  // Klammern, Paragrafen und Fachrichtungen stören die Volltextsuche
-  const suchbegriff = beruf
-    .split(/\s[-–—]\s/)[0]        // Fachrichtung nach Bindestrich abschneiden
-    .replace(/\([^)]*\)/g, '')     // Klammerzusätze entfernen
-    .replace(/\/(in|-in|frau|mann)\b/gi, '') // "/in", "/-frau" entfernen
-    .replace(/\s+/g, ' ')
-    .trim() || beruf
+  const begriffe = suchbegriffe(beruf)
+  let suchbegriff = begriffe[0]
 
   const plz = /^\d{5}$/.test(String(body.plz || '')) ? String(body.plz) : null
   const umkreis = [25, 50, 100, 200].includes(Number(body.umkreis)) ? Number(body.umkreis) : 50
@@ -70,7 +84,8 @@ Deno.serve(async (req) => {
   const params = new URLSearchParams({
     was: suchbegriff,
     page: '1',
-    size: String(size),
+    // Immer 25 holen: Unten kommen die Anzeigen zuerst, die genau zu diesem Beruf gehören
+    size: '25',
     // Nur aktuelle Angebote (Veröffentlichung nicht älter als 100 Tage)
     veroeffentlichtseit: '100'
   })
@@ -86,22 +101,29 @@ Deno.serve(async (req) => {
       'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/app/jobs'
     ]
 
-    let res: Response | null = null
+    let data: any = null
     let letzterStatus = 0
-    for (const endpunkt of endpunkte) {
-      const versuch = await fetch(`${endpunkt}?${params}`, {
-        headers: { 'X-API-Key': JOB_API_KEY, 'Accept': 'application/json' }
-      })
-      if (versuch.ok) { res = versuch; break }
-      letzterStatus = versuch.status
+    for (const begriff of begriffe) {
+      suchbegriff = begriff
+      params.set('was', begriff)
+      let res: Response | null = null
+      for (const endpunkt of endpunkte) {
+        const versuch = await fetch(`${endpunkt}?${params}`, {
+          headers: { 'X-API-Key': JOB_API_KEY, 'Accept': 'application/json' }
+        })
+        if (versuch.ok) { res = versuch; break }
+        letzterStatus = versuch.status
+      }
+      if (!res) {
+        return json({ ok: false, error: `Jobbörse antwortete mit ${letzterStatus}` }, 502)
+      }
+      data = await res.json()
+      if (data?.ergebnisliste?.length) break   // sonst allgemeiner suchen
     }
 
-    if (!res) {
-      return json({ ok: false, error: `Jobbörse antwortete mit ${letzterStatus}` }, 502)
-    }
-
-    const data = await res.json()
-    const roh = data?.ergebnisliste || []
+    // Anzeigen, die die Bundesagentur genau diesem Beruf zuordnet, nach vorn
+    const genau = (s: any) => (s.alleBerufe || [s.hauptberuf]).includes(beruf) ? 0 : 1
+    const roh = [...(data?.ergebnisliste || [])].sort((a: any, b: any) => genau(a) - genau(b))
 
     // Diagnose-Schalter: mit { "debug": true } liefert die Funktion
     // den unveränderten ersten Eintrag – hilfreich wenn die Jobbörse
@@ -137,7 +159,7 @@ Deno.serve(async (req) => {
     }
 
     // Felder der v6-Antwort auf unser Format bringen
-    const stellen = roh.map((s: any) => {
+    const stellen = roh.slice(0, size).map((s: any) => {
       const ref = s.referenznummer || s.refnr || null
       // v6 liefert Orte als Array – wir nehmen den ersten
       const ort = s.stellenlokationen?.[0]?.adresse || s.arbeitsort || {}

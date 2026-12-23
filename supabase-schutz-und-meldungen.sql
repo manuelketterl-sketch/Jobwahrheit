@@ -59,6 +59,11 @@ select
 from bewertungen
 where not ausgeblendet;
 
+-- Zuerst alles entziehen: Supabase gibt neuen Sichten automatisch auch
+-- Schreibrechte. Weil diese Sicht mit den Rechten des Eigentümers läuft,
+-- konnte bis zum 23.12.2026 jeder mit dem öffentlichen Schlüssel über sie
+-- Bewertungen ändern, löschen und anlegen – an allen Sperren vorbei.
+revoke all on bewertungen_oeffentlich from anon, authenticated;
 grant select on bewertungen_oeffentlich to anon, authenticated;
 
 
@@ -288,3 +293,60 @@ select
   has_table_privilege('anon', 'bewertungen_oeffentlich', 'select') as fremde_lesen_sicht;
 
 */
+
+
+-- ════════════════════════════════════════
+-- TEIL 3 – Nachtrag vom 23. Dezember 2026
+-- ════════════════════════════════════════
+
+-- ── Schreibrechte auf der öffentlichen Sicht (EINGESPIELT am 23.12.2026) ──
+-- Begründung siehe Teil 1, Abschnitt 2.
+revoke all on bewertungen_oeffentlich from anon, authenticated;
+grant select on bewertungen_oeffentlich to anon, authenticated;
+
+-- ── Aufräumen: Newsletter-Daten ──
+-- Neu gegenüber Teil 1 sind die letzten beiden Löschungen.
+create or replace function aufraeumen()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Spam-Schutz-Log: Fürs Rate Limit zählt nur die letzte Stunde.
+  delete from submissions_log
+  where created_at < now() - interval '2 days';
+
+  -- Suchprotokoll: zwölf Monate
+  delete from suchanfragen
+  where created_at < now() - interval '12 months';
+
+  -- Meldungen: Name und E-Mail nach sechs Monaten weg, die Meldung selbst
+  -- bleibt als Dokumentation der Entscheidung
+  update meldungen
+  set melder_name = null, melder_email = null
+  where created_at < now() - interval '6 months'
+    and (melder_name is not null or melder_email is not null);
+
+  -- Newsletter: Wer den Bestätigungslink nicht anklickt, hat nie zugestimmt
+  delete from newsletter_abos
+  where not coalesce(bestaetigt, false)
+    and created_at < now() - interval '7 days';
+
+  -- Versandprotokoll: enthält E-Mail-Adressen, auch von Abgemeldeten
+  delete from versand_log
+  where created_at < now() - interval '90 days';
+end;
+$$;
+
+revoke execute on function aufraeumen() from public, anon, authenticated;
+
+notify pgrst, 'reload schema';
+
+-- Kontrolle – erwartet: true, false, false, false, false
+select
+  has_table_privilege('anon', 'bewertungen_oeffentlich', 'select') as lesen,
+  has_table_privilege('anon', 'bewertungen_oeffentlich', 'insert') as anlegen,
+  has_table_privilege('anon', 'bewertungen_oeffentlich', 'update') as aendern,
+  has_table_privilege('anon', 'bewertungen_oeffentlich', 'delete') as loeschen,
+  has_function_privilege('anon', 'aufraeumen()', 'execute')        as aufraeumen_fuer_alle;

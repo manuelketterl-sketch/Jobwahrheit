@@ -90,6 +90,9 @@ function setText(id, wert) {
   if (el) el.textContent = wert;
 }
 
+// 4 → „4,0“
+const einKomma = n => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 function resetStatistiken() {
   // Ohne Bewertungen: Hinweis zeigen, leere Balken verstecken
   const eb = document.getElementById('erstbewerter');
@@ -148,8 +151,8 @@ function updateStatistiken(data) {
 
   // ── Gesamtbewertung ──
   const avgGesamt = data.reduce((s,b) => s + (b.bewertung_gesamt||0), 0) / n;
-  setText('score-gesamt', avgGesamt.toFixed(1));
-  setText('val-gesamt', avgGesamt.toFixed(1));
+  setText('score-gesamt', einKomma(avgGesamt));
+  setText('val-gesamt', einKomma(avgGesamt));
   const bg = document.getElementById('bar-gesamt');
   if (bg) bg.style.width = (avgGesamt / 5 * 100) + '%';
 
@@ -166,8 +169,8 @@ function updateStatistiken(data) {
   const mitErwartung = data.filter(b => b.bewertung_erwartung > 0);
   if (mitErwartung.length) {
     const avgErw = mitErwartung.reduce((s,b) => s + b.bewertung_erwartung, 0) / mitErwartung.length;
-    setText('score-erwartung', avgErw.toFixed(1));
-    setText('val-erwartung', avgErw.toFixed(1) + '/10');
+    setText('score-erwartung', einKomma(avgErw));
+    setText('val-erwartung', einKomma(avgErw) + '/10');
     const bar = document.getElementById('bar-erwartung');
     if (bar) bar.style.width = (avgErw / 10 * 100) + '%';
   } else {
@@ -187,7 +190,7 @@ function updateStatistiken(data) {
     const median = gehaelter.length % 2 ? gehaelter[mid] : Math.round((gehaelter[mid-1] + gehaelter[mid]) / 2);
     const fmt = v => v.toLocaleString('de') + ' €';
 
-    setText('score-gehalt', median.toLocaleString('de') + '€');
+    setText('score-gehalt', fmt(median));
     setText('gehalt-min', fmt(min));
     setText('gehalt-median', fmt(median));
     setText('gehalt-max', fmt(max));
@@ -1128,9 +1131,9 @@ function renderVergleichKarte(el, name, stat, unbekannt) {
   }
   const farbe = v => v >= 4 ? 'good' : v >= 3 ? 'mid' : '';
   el.innerHTML = `<h3>${escHtml(name)}</h3>
-    <div class="v-row"><span class="v-label">Gesamtbewertung</span><span class="v-val ${farbe(stat.gesamt)}">${stat.gesamt.toFixed(1)} / 5 ★</span></div>
+    <div class="v-row"><span class="v-label">Gesamtbewertung</span><span class="v-val ${farbe(stat.gesamt)}">${einKomma(stat.gesamt)} / 5 ★</span></div>
     <div class="v-row"><span class="v-label">Weiterempfehlung</span><span class="v-val ${stat.empf >= 70 ? 'good' : stat.empf >= 50 ? 'mid' : ''}">${stat.empf}%</span></div>
-    <div class="v-row"><span class="v-label">Versprechen ≈ Realität</span><span class="v-val ${stat.erwartung ? farbe(stat.erwartung / 2) : ''}">${stat.erwartung ? stat.erwartung.toFixed(1) + ' / 10' : '–'}</span></div>
+    <div class="v-row"><span class="v-label">Versprechen ≈ Realität</span><span class="v-val ${stat.erwartung ? farbe(stat.erwartung / 2) : ''}">${stat.erwartung ? einKomma(stat.erwartung) + ' / 10' : '–'}</span></div>
     <div class="v-row"><span class="v-label">Gehalt (Median)</span><span class="v-val good">${stat.median ? stat.median.toLocaleString('de') + ' €' : '–'}</span></div>
     <div class="v-row"><span class="v-label">Bewertungen</span><span class="v-val">${stat.n}</span></div>`;
 }
@@ -1219,6 +1222,12 @@ window.addEventListener('beforeunload', (e) => {
 // statt JobInsides ganz zu verlassen
 // ════════════════════════════════════════
 let verlaufAktiv = true;   // false, während wir auf ein Zurück reagieren
+
+// Klickt jemand, bevor die Seite fertig gestartet ist, fehlt dem aktuellen
+// Eintrag noch die Angabe, welche Ansicht dazugehört
+function grundzustand() {
+  if (!history.state) history.replaceState({ seite: PFAD_SEITEN[location.pathname] || 'home' }, '', location.pathname);
+}
 
 // ════════════════════════════════════════
 // ECHTE ADRESSEN + SEO
@@ -1353,9 +1362,7 @@ function showPage(id, ausVerlauf) {
     formularZuruecksetzen();
   }
   // Sicherstellen, dass ein Grundzustand im Verlauf liegt
-  if (!ausVerlauf && verlaufAktiv && !history.state) {
-    history.replaceState({ seite: 'home' }, '', '/');
-  }
+  if (!ausVerlauf && verlaufAktiv) grundzustand();
 
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   const ziel = document.getElementById('page-' + id);
@@ -1420,6 +1427,7 @@ window.addEventListener('scroll', insiGucktAktualisieren, { passive: true });
 // Reagiert auf den Zurück- und Vorwärts-Knopf des Browsers
 window.addEventListener('popstate', (e) => {
   if (document.getElementById('modal').classList.contains('open')) { modalSchliessen(); zuletztBewertet = null; }
+  const z = e.state;
   if (bewertungAngefangen()) {
     const weiter = confirm('Deine Bewertung ist noch nicht abgeschickt und geht verloren. Trotzdem zurück?');
     if (!weiter) {
@@ -1427,9 +1435,11 @@ window.addEventListener('popstate', (e) => {
       return;
     }
     formularZuruecksetzen();
+    // Dieser Eintrag war nur der Schutz der Eingaben (siehe unten beim
+    // Formular) – jetzt wirklich dorthin zurück, woher jemand kam
+    if (z && z.seite === 'bewerten' && z.einstieg) { history.back(); return; }
   }
 
-  const z = e.state;
   verlaufAktiv = false;
   if (!z || z.seite === 'home') {
     showPage('home', true);
@@ -1592,7 +1602,7 @@ function showBeruf(name, berufsgruppe, dkzId, ausVerlauf) {
   showPage('beruf', true);
   // Beruf im Verlauf ablegen, damit Zurück wieder zur Suche führt
   if (!ausVerlauf && verlaufAktiv) {
-    if (!history.state) history.replaceState({ seite: 'home' }, '', '/');
+    grundzustand();
     history.pushState(
       { seite: 'beruf', beruf: name, gruppe: berufsgruppe, dkz: dkzId },
       '', '/beruf/' + slugify(name)
@@ -1780,8 +1790,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       const { data } = await sb.from('berufe').select('name, berufsgruppe, dkz_id').ilike('name', alterName).limit(10);
       const [b] = berufsuche.zusammenfassen(data);
       if (b) {
-        history.replaceState({ seite: 'home' }, '', '/');
-        showBeruf(b.name, b.berufsgruppe, b.dkz_id || '');
+        showBeruf(b.name, b.berufsgruppe, b.dkz_id || '', true);
+        history.replaceState({ seite: 'beruf', beruf: b.name, gruppe: b.berufsgruppe, dkz: b.dkz_id }, '', '/beruf/' + slugify(b.name));
         return;
       }
     } catch { /* weiter zur Startseite */ }
@@ -1789,10 +1799,13 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // 3. Feste Seiten: /bewerten, /impressum …  (auch alte #bewerten-Links)
   const seite = PFAD_SEITEN[pfad] || (hash && SEITEN_PFADE[hash.slice(1)] ? hash.slice(1) : null);
+  // Wer von Google oder aus einer Anzeige direkt hier landet, kommt mit
+  // „Zurück“ auch dorthin zurück. Früher schob die Seite unbemerkt die
+  // Startseite dazwischen – das wertet Google seit Juni 2026 als Spam
+  // („back button hijacking“).
   if (seite && seite !== 'home') {
-    history.replaceState({ seite: 'home' }, '', '/');
     showPage(seite, true);
-    history.pushState({ seite }, '', SEITEN_PFADE[seite]);
+    history.replaceState({ seite, einstieg: true }, '', SEITEN_PFADE[seite]);
     return;
   }
 
@@ -2154,6 +2167,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.type === 'click' && !e.target.closest('.stern, .skill-opt, .toggle-opt')) return;
     formular.removeEventListener('input', angefangen);
     formular.removeEventListener('click', angefangen);
+    // Direkt auf dem Formular gelandet: Ab jetzt stehen Eingaben auf dem
+    // Spiel, und „Zurück“ (am iPhone ein Wisch vom Rand) würde sie ohne
+    // Nachfrage verwerfen. Der Zwischenschritt sorgt dafür, dass wir fragen.
+    if (history.state && history.state.seite === 'bewerten' && history.state.einstieg)
+      history.pushState({ seite: 'bewerten' }, '', '/bewerten');
     if (window.werbung) werbung.bewertungGestartet();
   };
   formular.addEventListener('input', angefangen);

@@ -24,7 +24,7 @@ function hinweisSchliessen() {
 // ════════════════════════════════════════
 const SUPABASE_URL = 'https://kvqdgcixmdnrarlaskyb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt2cWRnY2l4bWRucmFybGFza3liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU5NzUwMTQsImV4cCI6MjA5MTU1MTAxNH0.ngU8OG7cFC7ZWRrt0ZxlUBDIbtv-cEa-rFJbjZII2wk';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const sb = datenbank(SUPABASE_URL, SUPABASE_KEY);   // siehe datenbank.js
 
 // ════════════════════════════════════════
 // BEWERTUNGEN LESEN
@@ -90,6 +90,9 @@ function setText(id, wert) {
   if (el) el.textContent = wert;
 }
 
+// 4 → „4,0“
+const einKomma = n => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 function resetStatistiken() {
   // Ohne Bewertungen: Hinweis zeigen, leere Balken verstecken
   const eb = document.getElementById('erstbewerter');
@@ -148,8 +151,8 @@ function updateStatistiken(data) {
 
   // ── Gesamtbewertung ──
   const avgGesamt = data.reduce((s,b) => s + (b.bewertung_gesamt||0), 0) / n;
-  setText('score-gesamt', avgGesamt.toFixed(1));
-  setText('val-gesamt', avgGesamt.toFixed(1));
+  setText('score-gesamt', einKomma(avgGesamt));
+  setText('val-gesamt', einKomma(avgGesamt));
   const bg = document.getElementById('bar-gesamt');
   if (bg) bg.style.width = (avgGesamt / 5 * 100) + '%';
 
@@ -166,8 +169,8 @@ function updateStatistiken(data) {
   const mitErwartung = data.filter(b => b.bewertung_erwartung > 0);
   if (mitErwartung.length) {
     const avgErw = mitErwartung.reduce((s,b) => s + b.bewertung_erwartung, 0) / mitErwartung.length;
-    setText('score-erwartung', avgErw.toFixed(1));
-    setText('val-erwartung', avgErw.toFixed(1) + '/10');
+    setText('score-erwartung', einKomma(avgErw));
+    setText('val-erwartung', einKomma(avgErw) + '/10');
     const bar = document.getElementById('bar-erwartung');
     if (bar) bar.style.width = (avgErw / 10 * 100) + '%';
   } else {
@@ -187,7 +190,7 @@ function updateStatistiken(data) {
     const median = gehaelter.length % 2 ? gehaelter[mid] : Math.round((gehaelter[mid-1] + gehaelter[mid]) / 2);
     const fmt = v => v.toLocaleString('de') + ' €';
 
-    setText('score-gehalt', median.toLocaleString('de') + '€');
+    setText('score-gehalt', fmt(median));
     setText('gehalt-min', fmt(min));
     setText('gehalt-median', fmt(median));
     setText('gehalt-max', fmt(max));
@@ -274,6 +277,10 @@ function renderBewertung(b) {
   // Pixel-Ereignis „Bewertung abgeschickt“ eine Zuordnung erleichtern.
   const datum = new Date(b.created_at).toLocaleDateString('de-DE', { month:'long', year:'numeric' });
   const empf = b.weiterempfehlung ? 'Empfohlen' : 'Nicht empfohlen';
+  const verdienst = b.gehalt_brutto
+    ? `Bruttogehalt: <strong>${b.gehalt_brutto.toLocaleString('de')} €</strong>`
+      + (b.bonus_monatsgehaelter > 0 ? ` + ${monatsgehaelter(b.bonus_monatsgehaelter)} Sonderzahlungen` : '')
+    : '';
 
   return `
     <div class="review-card fade-in">
@@ -288,7 +295,7 @@ function renderBewertung(b) {
       ${b.alltag_vs_stelle ? `<div class="rc-body"><strong>Realität:</strong> ${escHtml(b.alltag_vs_stelle)}</div>` : ''}
       ${tags ? `<div class="rc-tags">${tags}</div>` : ''}
       <div class="rc-footer">
-        <span>${b.gehalt_brutto ? `Bruttogehalt: <strong>${b.gehalt_brutto.toLocaleString('de')} €</strong>` : ''}${b.bonus_monatsgehaelter > 0 ? ` + ${monatsgehaelter(b.bonus_monatsgehaelter)} Sonderzahlungen` : ''} ${b.region ? '· ' + escHtml(b.region) : ''} · ${empf}</span>
+        <span>${[verdienst, b.region ? escHtml(b.region) : '', empf].filter(Boolean).join(' · ')}</span>
         <div style="display:flex;gap:1rem;align-items:center">
           <button class="rc-helpful" onclick="markHilfreich('${b.id}', this)">👍 ${b.hilfreich || 0} Hilfreich</button>
           <span class="rc-flag" title="Melden" role="button" tabindex="0" onclick="meldenBewertung('${b.id}')">⚑</span>
@@ -378,7 +385,8 @@ async function secureSubmit(action, data) {
         data,
         turnstileToken,
         website: document.getElementById('hp-website')?.value || '' // Honeypot
-      })
+      }),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined
     });
     return await res.json();
   } catch (err) {
@@ -386,98 +394,130 @@ async function secureSubmit(action, data) {
   }
 }
 
-async function submitBewertung() {
-  const berufName = document.getElementById('f-beruf')?.value?.trim();
+// Sagt, was noch fehlt, und bringt die Stelle ins Bild. Liefert null, damit
+// bewertungPruefen() direkt damit abbrechen kann.
+function fehltNoch(text, schritt, feldId, dauer) {
+  hinweis(text, 'fehler', dauer);
+  const karte = document.getElementById(schritt);
+  const feld = feldId && document.getElementById(feldId);
+  karte?.classList.add('fehlt');
+  // Beim Beruf an den oberen Rand: Darunter klappt die Liste auf
+  if (schritt === 'schritt-1') karte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else (feld || karte)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  feld?.focus({ preventScroll: true });
+  return null;
+}
 
-  if (!berufName) {
-    hinweis('Bitte trag einen Beruf ein.', 'fehler');
-    document.getElementById('f-beruf')?.focus();
-    return;
+// Prüft das Formular. Liefert die fertigen Angaben oder null, wenn etwas fehlt.
+async function bewertungPruefen() {
+  if (!(await formBerufPruefen())) {
+    if (!document.getElementById('f-beruf').value.trim())
+      return fehltNoch('Bitte trag deinen Beruf ein.', 'schritt-1', 'f-beruf');
+    fehltNoch('Bitte wähl deinen Beruf aus der Liste, damit die Bewertung auf der richtigen Seite landet.', 'schritt-1', 'f-beruf');
+    sucheFormular.abschicken();
+    return null;
   }
-  // Die Erwartungsfrage ist als Pflicht markiert – das wurde bisher
-  // nur im Fortschritt gezählt, aber beim Abschicken nicht geprüft.
-  if (!formStars.expect) {
-    hinweis('Bitte schieb den Regler bei „Wie viel davon hat sich bestätigt?".', 'fehler');
-    document.getElementById('f-erwartung')?.focus();
-    return;
-  }
-  if (!formStars.overall) {
-    hinweis('Bitte vergib eine Gesamtbewertung.', 'fehler');
-    return;
+  if (!formStars.expect)
+    return fehltNoch('Bitte schieb den Regler bei „Wie viel davon hat sich bestätigt?“.', 'schritt-2', 'f-erwartung');
+  if (!formStars.overall)
+    return fehltNoch('Bitte vergib noch Sterne als Gesamtbewertung.', 'schritt-4', 'stars-overall');
+  // Ohne Antwort wurde hier früher „Eher nicht“ gespeichert
+  const empfehlung = document.querySelector('#f-empfehlung .toggle-opt.sel');
+  if (!empfehlung)
+    return fehltNoch('Bitte sag noch, ob du den Beruf weiterempfiehlst.', 'schritt-4', 'f-empfehlung');
+
+  const gehalt = gehaltLesen();
+  if (document.getElementById('f-gehalt').value.trim() && !(gehalt >= GEHALT_MIN && gehalt <= GEHALT_MAX))
+    return fehltNoch('Beim Gehalt stimmt etwas nicht. Gemeint ist das Brutto pro Monat, zum Beispiel 3.200.', 'schritt-3', 'f-gehalt');
+  if (gehalt > GEHALT_AUFFAELLIG && gehaltBestaetigt !== gehalt) {
+    gehaltBestaetigt = gehalt;   // beim zweiten Mal nicht mehr fragen
+    return fehltNoch(`${gehalt.toLocaleString('de-DE')} € im Monat? Wenn das stimmt, schick einfach nochmal ab.`, 'schritt-3', 'f-gehalt', 9000);
   }
 
+  const wert = id => document.getElementById(id)?.value?.trim() || null;
+  const bonus = wert('f-bonus');
   // Skills aus allen vier Gruppen einsammeln
-  const selectedSkills = [...document.querySelectorAll('#page-bewerten .skill-opt.sel')].map(s => s.textContent);
-  const weiterempfehlung = document.querySelector('#f-empfehlung .toggle-opt.yes.sel') !== null;
+  const skills = [...document.querySelectorAll('#page-bewerten .skill-opt.sel')].map(s => s.textContent);
 
-  const payload = {
-    beruf_name: berufName,
-    berufsjahre: document.getElementById('f-jahre')?.value || null,
-    region: document.getElementById('f-region')?.value || null,
-    was_erwartet: document.getElementById('f-erwartet')?.value || null,
-    bewertung_erwartung: formStars.expect || null,
-    alltag_vs_stelle: document.getElementById('f-alltag')?.value || null,
-    skills: selectedSkills.length ? selectedSkills : null,
-    gehalt_brutto: parseInt(document.getElementById('f-gehalt')?.value) || null,
+  return {
+    beruf_name: formBeruf.name,
+    berufsjahre: wert('f-jahre'),
+    region: wert('f-region'),
+    was_erwartet: wert('f-erwartet'),
+    bewertung_erwartung: formStars.expect,
+    alltag_vs_stelle: wert('f-alltag'),
+    skills: skills.length ? skills : null,
+    gehalt_brutto: gehalt,
     // Leere Auswahl heißt "keine Angabe" (null), "0" heißt "keine Sonderzahlungen"
-    bonus_monatsgehaelter: (() => {
-      const roh = document.getElementById('f-bonus')?.value;
-      return roh === '' || roh == null ? null : parseFloat(roh);
-    })(),
+    bonus_monatsgehaelter: bonus === null ? null : parseFloat(bonus),
     bewertung_gesamt: formStars.overall,
-    weiterempfehlung,
-    freitext: document.getElementById('f-freitext')?.value || null,
-    anon_name: generateAnonName(berufName)
+    weiterempfehlung: empfehlung.classList.contains('yes'),
+    freitext: wert('f-freitext'),
+    anon_name: generateAnonName(formBeruf.name)
   };
+}
 
-  const btn = document.querySelector('.btn-submit');
-  btn.textContent = 'Wird gespeichert…';
+// Der Beruf der eben abgeschickten Bewertung – dorthin geht es danach
+let zuletztBewertet = null;
+
+async function submitBewertung() {
+  // Gesperrt, solange eine Bewertung unterwegs ist. Vorher traf das aus
+  // Versehen den gleichnamigen Knopf auf der Startseite: Hier war nicht zu
+  // sehen, dass etwas passiert, und ein Doppelklick speicherte zweimal.
+  const btn = document.getElementById('f-absenden');
+  if (btn.disabled) return;
   btn.disabled = true;
+  try {
+    const angaben = await bewertungPruefen();
+    if (!angaben) return;
 
-  const result = await secureSubmit('bewertung', payload);
+    btn.textContent = 'Wird gespeichert…';
+    const result = await secureSubmit('bewertung', angaben);
+    if (!result.ok) {
+      hinweis(result.error || 'Das hat nicht geklappt. Bitte versuch es nochmal.', 'fehler');
+      return;
+    }
 
-  // Wieder die Beschriftung aus dem HTML – vorher stand hier ein
-  // anderer Text, und der Knopf hieß nach dem ersten Versuch anders.
-  btn.textContent = 'Bewertung anonym abschicken';
-  btn.disabled = false;
+    // Abgeschickte Bewertung als Anzeigen-Erfolg melden (nur mit Einwilligung,
+    // nur der Ereignisname, siehe einwilligung.js)
+    if (window.werbung) werbung.bewertungAbgeschickt();
 
-  if (!result.ok) {
-    hinweis(result.error || 'Das hat nicht geklappt. Bitte versuch es nochmal.', 'fehler');
-    return;
+    // Löschcode einmal zeigen (fehlt, solange die Datenbank-Spalte fehlt)
+    const codeBox = document.getElementById('loeschcode-box');
+    if (codeBox) {
+      document.getElementById('loeschcode-wert').textContent = result.loeschcode || '';
+      codeBox.style.display = result.loeschcode ? 'block' : 'none';
+    }
+
+    zuletztBewertet = formBeruf;
+    // Berufsname ins Newsletter-Modal übernehmen
+    document.querySelectorAll('.nl-beruf-name').forEach(el => el.textContent = angaben.beruf_name);
+    window._nlBeruf = angaben.beruf_name;
+    hinweisSchliessen();
+    document.getElementById('modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+
+    formularZuruecksetzen();
+    ladeBewerteteBerufe();
+  } finally {
+    btn.textContent = 'Bewertung anonym abschicken';
+    btn.disabled = false;
   }
-
-  // Abgeschickte Bewertung als Anzeigen-Erfolg melden (nur mit Einwilligung,
-  // nur der Ereignisname, siehe einwilligung.js)
-  if (window.werbung) werbung.bewertungAbgeschickt();
-
-  // Löschcode einmal zeigen (fehlt, solange die Datenbank-Spalte fehlt)
-  const codeBox = document.getElementById('loeschcode-box');
-  if (codeBox) {
-    document.getElementById('loeschcode-wert').textContent = result.loeschcode || '';
-    codeBox.style.display = result.loeschcode ? 'block' : 'none';
-  }
-
-  // Berufsname ins Newsletter-Modal übernehmen
-  document.querySelectorAll('.nl-beruf-name').forEach(el => el.textContent = berufName);
-  window._nlBeruf = berufName;
-  document.getElementById('modal').classList.add('open');
-  document.body.style.overflow = 'hidden';
-
-  formularZuruecksetzen();
 }
 
 // Leert das Bewertungsformular nach dem Absenden
 function formularZuruecksetzen() {
-  ['f-erwartet','f-alltag','f-freitext','f-gehalt'].forEach(id => {
+  ['f-erwartet','f-alltag','f-freitext','f-gehalt','f-bonus','f-jahre','f-region'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
-  document.querySelectorAll('#page-bewerten .skill-opt.sel').forEach(el => el.classList.remove('sel'));
+  document.querySelectorAll('#page-bewerten .skill-opt.sel, #page-bewerten .toggle-opt.sel').forEach(el => {
+    el.classList.remove('sel'); el.setAttribute('aria-pressed', 'false');
+  });
   document.querySelectorAll('#page-bewerten .stern').forEach(el => el.classList.remove('aktiv','vorschau','gerade'));
-  document.querySelectorAll('#page-bewerten .toggle-opt.sel').forEach(el => el.classList.remove('sel'));
   document.querySelectorAll('#page-bewerten .sterne-text').forEach(el => { el.textContent = 'Tipp einen Stern an'; el.classList.remove('gesetzt'); });
   const z = document.getElementById('skill-zaehler'); if (z) z.innerHTML = '';
-  const bonus = document.getElementById('f-bonus'); if (bonus) bonus.value = '';
   const vorschau = document.getElementById('gehalt-vorschau'); if (vorschau) vorschau.textContent = '';
+  gehaltBestaetigt = null;
   reglerZuruecksetzen();
   formStars.overall = 0;
   fortschrittAktualisieren();
@@ -486,7 +526,7 @@ function formularZuruecksetzen() {
 // ════════════════════════════════════════
 // NEWSLETTER-ABO (optional, nach Bewertung)
 // ════════════════════════════════════════
-function closeModalToBeruf() {
+function modalSchliessen() {
   document.getElementById('modal').classList.remove('open');
   document.body.style.overflow = '';
   // Felder zurücksetzen
@@ -495,13 +535,25 @@ function closeModalToBeruf() {
   ['nl-bewertungen','nl-stellen'].forEach(id => { const el = document.getElementById(id); if (el) el.checked = false; });
   ['nl-email','nl-plz'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   toggleStellenFelder();
-  // Zur Berufsseite zurück – ohne neuen Verlaufseintrag,
-  // damit Zurück weiterhin zur Suche führt
-  if (currentBeruf) {
-    showPage('beruf', true);
-  } else {
-    showPage('home');
-  }
+}
+
+function closeModalToBeruf() {
+  // Schon zu? Nach dem Abonnieren schließt es auch von selbst – ohne diese
+  // Abfrage sprang die Seite Sekunden später nochmal um.
+  if (!document.getElementById('modal').classList.contains('open')) return;
+  modalSchliessen();
+
+  const b = zuletztBewertet;
+  zuletztBewertet = null;
+  if (!b) { showPage('home'); return; }
+
+  // Zur Seite des bewerteten Berufs, mit der neuen Bewertung. /bewerten wird im
+  // Verlauf ersetzt: Zurück führt dorthin, wo man vorher war, und nicht ins
+  // leere Formular.
+  history.replaceState({ seite: 'beruf', beruf: b.name, gruppe: b.berufsgruppe, dkz: b.dkz_id },
+    '', '/beruf/' + slugify(b.name));
+  showBeruf(b.name, b.berufsgruppe, b.dkz_id, true);
+  hinweis('Deine Bewertung ist online. Danke!', 'erfolg', 5000);
 }
 
 // Blendet die Regionsfelder ein/aus je nach Stellen-Häkchen
@@ -589,12 +641,15 @@ async function submitNewsletter() {
 // Anonymer Nickname wird einmalig generiert und
 // im Browser gespeichert – kein Login nötig
 // ════════════════════════════════════════
+let nicknameErsatz = null;   // falls der Browserspeicher gesperrt ist
 function getNickname(beruf) {
-  let nick = localStorage.getItem('ji_nickname');
+  let nick = nicknameErsatz;
+  try { nick = localStorage.getItem('ji_nickname') || nick; } catch { /* gesperrt */ }
   if (!nick) {
-    const wort = (beruf || 'Nutzer').split(/[\s\/–-]/)[0].replace(/[^a-zA-ZäöüÄÖÜ]/g,'') || 'Nutzer';
+    const wort = (beruf || 'Nutzer').split(/[\s\/–-]/)[0].replace(/[^a-zA-ZäöüÄÖÜß]/g,'') || 'Nutzer';
     nick = wort + '_' + (Math.floor(Math.random() * 900) + 100);
-    localStorage.setItem('ji_nickname', nick);
+    nicknameErsatz = nick;
+    try { localStorage.setItem('ji_nickname', nick); } catch { /* gesperrt */ }
   }
   return nick;
 }
@@ -762,7 +817,7 @@ async function submitAntwort(diskussionId) {
 }
 
 function generateAnonName(beruf) {
-  const wort = beruf.split(/[\s\/]/)[0].replace(/[^a-zA-ZäöüÄÖÜ]/g,'');
+  const wort = beruf.split(/[\s\/]/)[0].replace(/[^a-zA-ZäöüÄÖÜß]/g,'') || 'Anonym';
   const num = Math.floor(Math.random() * 900) + 100;
   return wort + '_' + num;
 }
@@ -1041,88 +1096,10 @@ async function stelleGeklickt(id) {
 // ════════════════════════════════════════
 // BERUFSVERGLEICH – mit echten Bewertungsdaten
 //
-// Die beiden Felder haben dieselbe Vorschlagsliste wie die Hauptsuche.
-// Vorher waren es nackte Textfelder, und die Auswertung verglich den
-// getippten Text buchstabengenau mit beruf_name – wer "Mechatroniker"
-// statt "Mechatroniker/in" eintippte, bekam "keine Bewertungen",
-// obwohl welche da waren.
+// Die beiden Felder haben dieselbe Suche wie die Startseite (berufsuche.js).
+// Wer nur tippt und gleich auf „Vergleichen“ klickt, bekommt den besten
+// Treffer – der aufgelöste Name steht danach im Feld.
 // ════════════════════════════════════════
-let vergleichTimer = [null, null, null];
-
-function handleVergleichSearch(nr, wert) {
-  clearTimeout(vergleichTimer[nr]);
-  const dd = document.getElementById('v-dropdown-' + nr);
-  if (!dd) return;
-
-  const suchbegriff = (wert || '').trim();
-  if (suchbegriff.length < 2) {
-    dd.classList.remove('open');
-    return;
-  }
-
-  vergleichTimer[nr] = setTimeout(async () => {
-    try {
-      const q = suchbegriff.toLowerCase();
-      const varianten = erweitereSuchbegriff(q);
-
-      const abfragen = [];
-      for (const v of varianten) {
-        abfragen.push(sb.from('berufe').select('name, berufsgruppe').ilike('name_lower', `${v}%`).limit(12));
-        abfragen.push(sb.from('berufe').select('name, berufsgruppe').ilike('name_lower', `%${v}%`).limit(20));
-      }
-
-      const ergebnisse = await Promise.all(abfragen);
-      const zusammen = ergebnisse.flatMap(r => r.data || []);
-      const treffer = sortiereNachRelevanz(entdupliziere(zusammen), q, varianten).slice(0, 8);
-
-      // Zwischenzeitlich weitergetippt? Dann ist diese Antwort veraltet.
-      const feld = document.getElementById('v-input-' + nr);
-      if (feld && feld.value.trim() !== suchbegriff) return;
-
-      if (!treffer.length) {
-        dd.innerHTML = `<div class="search-item" style="color:var(--muted)">Kein Beruf dieses Namens gefunden</div>`;
-        dd.classList.add('open');
-        return;
-      }
-
-      dd.innerHTML = treffer.map(b =>
-        `<div class="search-item" onmousedown="selectVergleichBeruf(${nr}, '${b.name.replace(/'/g,"\\'")}')">
-          <span>${escHtml(b.name)}</span><span class="tag">${escHtml(b.berufsgruppe)}</span>
-        </div>`
-      ).join('');
-      dd.classList.add('open');
-    } catch {
-      dd.classList.remove('open');
-    }
-  }, 250);
-}
-
-function selectVergleichBeruf(nr, name) {
-  const input = document.getElementById('v-input-' + nr);
-  if (input) input.value = name;
-  closeVergleichDropdown(nr);
-}
-
-function closeVergleichDropdown(nr) {
-  const dd = document.getElementById('v-dropdown-' + nr);
-  if (dd) dd.classList.remove('open');
-}
-
-// Getippten Text auf eine echte Berufsbezeichnung bringen, damit auch
-// jemand, der direkt auf "Vergleichen" klickt, ein Ergebnis bekommt.
-async function berufNameAufloesen(eingabe) {
-  const q = (eingabe || '').trim();
-  if (!q) return null;
-  try {
-    const genau = await sb.from('berufe').select('name').ilike('name_lower', q.toLowerCase()).limit(1);
-    if (genau.data?.length) return genau.data[0].name;
-
-    const anfang = await sb.from('berufe').select('name').ilike('name_lower', `${q.toLowerCase()}%`).limit(1);
-    if (anfang.data?.length) return anfang.data[0].name;
-  } catch { /* Netzproblem: dann eben mit dem getippten Text weiter */ }
-  return null;
-}
-
 async function berufStatistik(name) {
   const { data, error } = await bewertungenLesen(q => q.select('*').ilike('beruf_name', name));
   if (error || !data?.length) return null;
@@ -1154,9 +1131,9 @@ function renderVergleichKarte(el, name, stat, unbekannt) {
   }
   const farbe = v => v >= 4 ? 'good' : v >= 3 ? 'mid' : '';
   el.innerHTML = `<h3>${escHtml(name)}</h3>
-    <div class="v-row"><span class="v-label">Gesamtbewertung</span><span class="v-val ${farbe(stat.gesamt)}">${stat.gesamt.toFixed(1)} / 5 ★</span></div>
+    <div class="v-row"><span class="v-label">Gesamtbewertung</span><span class="v-val ${farbe(stat.gesamt)}">${einKomma(stat.gesamt)} / 5 ★</span></div>
     <div class="v-row"><span class="v-label">Weiterempfehlung</span><span class="v-val ${stat.empf >= 70 ? 'good' : stat.empf >= 50 ? 'mid' : ''}">${stat.empf}%</span></div>
-    <div class="v-row"><span class="v-label">Versprechen ≈ Realität</span><span class="v-val ${stat.erwartung ? farbe(stat.erwartung / 2) : ''}">${stat.erwartung ? stat.erwartung.toFixed(1) + ' / 10' : '–'}</span></div>
+    <div class="v-row"><span class="v-label">Versprechen ≈ Realität</span><span class="v-val ${stat.erwartung ? farbe(stat.erwartung / 2) : ''}">${stat.erwartung ? einKomma(stat.erwartung) + ' / 10' : '–'}</span></div>
     <div class="v-row"><span class="v-label">Gehalt (Median)</span><span class="v-val good">${stat.median ? stat.median.toLocaleString('de') + ' €' : '–'}</span></div>
     <div class="v-row"><span class="v-label">Bewertungen</span><span class="v-val">${stat.n}</span></div>`;
 }
@@ -1176,40 +1153,25 @@ async function vergleicheBerufe() {
   c2.innerHTML = '<p style="color:var(--muted)">Lade…</p>';
 
   // Erst auf die amtliche Schreibweise bringen, dann die Zahlen holen
-  const [k1, k2] = await Promise.all([berufNameAufloesen(n1), berufNameAufloesen(n2)]);
+  const aufloesen = async feld => {
+    try { return (await feld.aufloesen({ notfallsErster: true }))?.name || null; } catch { return null; }
+  };
+  const [k1, k2] = await Promise.all(sucheVergleich.map(aufloesen));
   const name1 = k1 || n1;
   const name2 = k2 || n2;
 
   // Aufgelöste Namen zurück in die Felder, damit sichtbar ist,
   // was tatsächlich verglichen wurde
-  const f1 = document.getElementById('v-input-1');
-  const f2 = document.getElementById('v-input-2');
-  if (f1 && k1) f1.value = k1;
-  if (f2 && k2) f2.value = k2;
+  [k1, k2].forEach((name, i) => {
+    if (!name) return;
+    document.getElementById('v-input-' + (i + 1)).value = name;
+    sucheVergleich[i].setzen(name);
+  });
 
   const [s1, s2] = await Promise.all([berufStatistik(name1), berufStatistik(name2)]);
   renderVergleichKarte(c1, name1, s1, !k1);
   renderVergleichKarte(c2, name2, s2, !k2);
 }
-
-// ════════════════════════════════════════
-// STATISTIKEN HOMEPAGE
-// ════════════════════════════════════════
-async function loadStats() {
-  const berEl = document.getElementById('stat-berufe');
-  if (!berEl) return;
-  try {
-    const { count } = await sb.from('berufe').select('*', { count: 'exact', head: true });
-    berEl.textContent = (count ?? 0).toLocaleString('de');
-  } catch {
-    berEl.textContent = '–';
-  }
-}
-
-// ════════════════════════════════════════
-// Öffentlich, kostenlos, kein eigener Key nötig
-// ════════════════════════════════════════
-const BERUFENET_PROXY = '/.netlify/functions/berufenet';
 
 // Berufsgruppen-Mapping für lesbare Kategorien
 const BERUFSGRUPPEN = {
@@ -1221,8 +1183,6 @@ const BERUFSGRUPPEN = {
   '700': 'Tätigkeitsfeld'
 };
 
-// Debounce damit nicht bei jedem Tastendruck eine API-Anfrage geht
-let searchTimeout = null;
 let currentBeruf = null;
 
 // ── Navigation
@@ -1262,6 +1222,12 @@ window.addEventListener('beforeunload', (e) => {
 // statt JobInsides ganz zu verlassen
 // ════════════════════════════════════════
 let verlaufAktiv = true;   // false, während wir auf ein Zurück reagieren
+
+// Klickt jemand, bevor die Seite fertig gestartet ist, fehlt dem aktuellen
+// Eintrag noch die Angabe, welche Ansicht dazugehört
+function grundzustand() {
+  if (!history.state) history.replaceState({ seite: PFAD_SEITEN[location.pathname] || 'home' }, '', location.pathname);
+}
 
 // ════════════════════════════════════════
 // ECHTE ADRESSEN + SEO
@@ -1315,7 +1281,7 @@ function setzeMeta({ titel, beschreibung, pfad, index = true, jsonld = null }) {
 const SEITEN_META = {
   home: {
     titel: 'JobInsides – Was dich im Job wirklich erwartet',
-    beschreibung: 'Anonyme Erfahrungsberichte von Menschen, die den Beruf machen: Alltag, Gehalt und Anforderungen in über 9.000 Berufen. Andere bewerten Arbeitgeber – wir bewerten die Arbeit. Anonym und ohne Anmeldung.'
+    beschreibung: 'Anonyme Erfahrungsberichte von Menschen, die den Beruf machen: Alltag, Gehalt, Anforderungen. Über 3.500 Berufe und Studiengänge, anonym und ohne Anmeldung.'
   },
   bewerten: {
     titel: 'Beruf ehrlich bewerten – anonym | JobInsides',
@@ -1395,14 +1361,8 @@ function showPage(id, ausVerlauf) {
     if (!confirm('Deine Bewertung ist noch nicht abgeschickt und geht verloren. Trotzdem wechseln?')) return;
     formularZuruecksetzen();
   }
-  // Klick auf „Beruf bewerten“ für die Anzeigen-Auswertung melden (nur mit
-  // Einwilligung, nur der Ereignisname, siehe einwilligung.js)
-  if (id === 'bewerten' && !ausVerlauf && window.werbung) werbung.bewertungGestartet();
-
   // Sicherstellen, dass ein Grundzustand im Verlauf liegt
-  if (!ausVerlauf && verlaufAktiv && !history.state) {
-    history.replaceState({ seite: 'home' }, '', '/');
-  }
+  if (!ausVerlauf && verlaufAktiv) grundzustand();
 
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   const ziel = document.getElementById('page-' + id);
@@ -1466,6 +1426,8 @@ window.addEventListener('scroll', insiGucktAktualisieren, { passive: true });
 
 // Reagiert auf den Zurück- und Vorwärts-Knopf des Browsers
 window.addEventListener('popstate', (e) => {
+  if (document.getElementById('modal').classList.contains('open')) { modalSchliessen(); zuletztBewertet = null; }
+  const z = e.state;
   if (bewertungAngefangen()) {
     const weiter = confirm('Deine Bewertung ist noch nicht abgeschickt und geht verloren. Trotzdem zurück?');
     if (!weiter) {
@@ -1473,9 +1435,11 @@ window.addEventListener('popstate', (e) => {
       return;
     }
     formularZuruecksetzen();
+    // Dieser Eintrag war nur der Schutz der Eingaben (siehe unten beim
+    // Formular) – jetzt wirklich dorthin zurück, woher jemand kam
+    if (z && z.seite === 'bewerten' && z.einstieg) { history.back(); return; }
   }
 
-  const z = e.state;
   verlaufAktiv = false;
   if (!z || z.seite === 'home') {
     showPage('home', true);
@@ -1516,9 +1480,10 @@ async function oeffneBerufPerSlug(slug, ausVerlauf) {
     const { data } = await sb.from('berufe')
       .select('name, berufsgruppe, dkz_id')
       .eq('slug', decodeURIComponent(slug))
-      .limit(1);
-    if (data?.length) {
-      showBeruf(data[0].name, data[0].berufsgruppe, data[0].dkz_id || '', ausVerlauf);
+      .limit(10);
+    const [b] = berufsuche.zusammenfassen(data);
+    if (b) {
+      showBeruf(b.name, b.berufsgruppe, b.dkz_id || '', ausVerlauf);
       return true;
     }
   } catch { /* fällt unten durch */ }
@@ -1615,7 +1580,9 @@ function showBeruf(name, berufsgruppe, dkzId, ausVerlauf) {
 
   // Berufsgruppe im Header aktualisieren (akzeptiert Code ODER lesbaren Namen)
   const bgLabel = BERUFSGRUPPEN[String(berufsgruppe)] || berufsgruppe || 'Beruf';
-  document.querySelector('.beruf-pill').textContent = '🎓 ' + bgLabel;
+  const pille = document.querySelector('.beruf-pill');
+  pille.textContent = '🎓 ' + bgLabel;
+  pille.hidden = bgLabel === 'Beruf';   // Gruppe unbekannt oder nicht eindeutig
   const bcGruppe = document.getElementById('beruf-breadcrumb-gruppe');
   if (bcGruppe) {
     const plural = {
@@ -1630,13 +1597,12 @@ function showBeruf(name, berufsgruppe, dkzId, ausVerlauf) {
   }
 
   // Bewertungsformular: Berufsfeld vorausfüllen
-  const berufInput = document.getElementById('f-beruf');
-  if (berufInput) berufInput.value = name;
+  formBerufSetzen({ name, berufsgruppe, dkz_id: dkzId });
 
   showPage('beruf', true);
   // Beruf im Verlauf ablegen, damit Zurück wieder zur Suche führt
   if (!ausVerlauf && verlaufAktiv) {
-    if (!history.state) history.replaceState({ seite: 'home' }, '', '/');
+    grundzustand();
     history.pushState(
       { seite: 'beruf', beruf: name, gruppe: berufsgruppe, dkz: dkzId },
       '', '/beruf/' + slugify(name)
@@ -1690,23 +1656,15 @@ async function loadSpezialisierungen(name) {
       .from('berufe')
       .select('name, berufsgruppe, dkz_id')
       .ilike('name_lower', basis.toLowerCase() + '%')
-      .limit(24);
+      .limit(120);
 
     if (error || !data || !data.length) {
       widget.style.display = 'none';
       return;
     }
 
-    // Duplikate entfernen: gleicher Name kann in mehreren Berufsgruppen
-    // vorkommen – jeden Namen nur einmal anzeigen
-    const gesehen = new Set();
-    const eindeutig = [];
-    for (const b of data) {
-      if (!gesehen.has(b.name)) {
-        gesehen.add(b.name);
-        eindeutig.push(b);
-      }
-    }
+    // Gleicher Name kann in mehreren Berufsgruppen vorkommen – nur einmal zeigen
+    const eindeutig = berufsuche.zusammenfassen(data);
 
     if (eindeutig.length < 2) {
       widget.style.display = 'none';
@@ -1730,71 +1688,81 @@ async function loadSpezialisierungen(name) {
 }
 
 // ════════════════════════════════════════
-// AUTOCOMPLETE im Bewertungsformular
-// Schlägt Berufe aus der Datenbank vor während der Eingabe
+// SUCHFELDER
+// Startseite, Bewertungsformular und Vergleich – alle mit derselben Suche
+// (berufsuche.js).
 // ════════════════════════════════════════
-let formBerufTimer = null;
+let sucheStart = null, sucheFormular = null, sucheVergleich = [];
 
-function handleFormBerufSearch(wert) {
-  clearTimeout(formBerufTimer);
-  const dd = document.getElementById('f-beruf-dropdown');
-  if (!dd) return;
+function suchfelderEinrichten() {
+  const el = id => document.getElementById(id);
 
-  const suchbegriff = (wert || '').trim();
-  if (suchbegriff.length < 2) {
-    dd.classList.remove('open');
-    return;
+  sucheStart = berufsuche.feld({
+    eingabe: el('suche-start'), liste: el('search-dropdown'), db: sb,
+    gewaehlt: b => { synonymBestaetigen(b.name); showBeruf(b.name, b.berufsgruppe, b.dkz_id || ''); },
+    ersatz: berufUeberStellenanzeigen,
+    gesucht: protokolliereSuche,
+    nichts: 'Dazu finden wir keinen Beruf. Versuch es mit einem allgemeineren Begriff – oder schreib uns an info@jobinsides.de, wenn dein Beruf fehlt.'
+  });
+
+  sucheFormular = berufsuche.feld({
+    eingabe: el('f-beruf'), liste: el('f-beruf-dropdown'), db: sb, max: 8,
+    gewaehlt: b => { synonymBestaetigen(b.name); formBerufSetzen(b); },
+    ersatz: berufUeberStellenanzeigen,
+    gesucht: protokolliereSuche,
+    nichts: 'Diesen Namen kennt unsere Liste nicht. Nimm den ähnlichsten Beruf – was du genau machst, kannst du unten beschreiben.'
+  });
+  // Wer nur tippt und weitergeht: Ist klar, was gemeint ist, setzen wir den
+  // Beruf ein. Sonst steht unter dem Feld, dass noch eine Auswahl fehlt.
+  el('f-beruf').addEventListener('input', () => formBerufSetzen(null));
+  el('f-beruf').addEventListener('blur', () => setTimeout(formBerufPruefen, 250));
+
+  sucheVergleich = [1, 2].map(nr => berufsuche.feld({
+    eingabe: el('v-input-' + nr), liste: el('v-dropdown-' + nr), db: sb, max: 8, gewaehlt: () => {}
+  }));
+}
+
+function sucheAbschicken() {
+  if (sucheStart) sucheStart.abschicken();
+}
+
+// ── Der Beruf im Bewertungsformular ──
+// Gespeichert wird nur unter einem Beruf aus unserer Liste. Früher ging auch
+// freier Text durch: „kfz mechatroniker“ wurde angenommen, die Bewertung
+// erschien aber auf keiner Seite.
+let formBeruf = null;
+
+function formBerufSetzen(b) {
+  formBeruf = b ? { name: b.name, berufsgruppe: b.berufsgruppe, dkz_id: b.dkz_id || '' } : null;
+  if (b) {
+    document.getElementById('f-beruf').value = b.name;
+    if (sucheFormular) sucheFormular.setzen(b.name);
   }
-
-  // Kurze Verzögerung damit nicht bei jedem Tastendruck gesucht wird
-  formBerufTimer = setTimeout(async () => {
-    try {
-      const q = suchbegriff.toLowerCase();
-      const varianten = erweitereSuchbegriff(q);
-
-      const abfragen = [];
-      for (const v of varianten) {
-        abfragen.push(sb.from('berufe').select('name, berufsgruppe').ilike('name_lower', `${v}%`).limit(12));
-        abfragen.push(sb.from('berufe').select('name, berufsgruppe').ilike('name_lower', `%${v}%`).limit(20));
-      }
-
-      const ergebnisse = await Promise.all(abfragen);
-      const zusammen = ergebnisse.flatMap(r => r.data || []);
-      const treffer = sortiereNachRelevanz(entdupliziere(zusammen), q, varianten).slice(0, 8);
-
-      if (!treffer.length) {
-        dd.innerHTML = `<div class="search-item" style="color:var(--muted)">Kein Treffer – du kannst den Beruf auch so eintragen</div>`;
-        dd.classList.add('open');
-        return;
-      }
-
-      dd.innerHTML = treffer.map(b =>
-        `<div class="search-item" onmousedown="selectFormBeruf('${b.name.replace(/'/g,"\\'")}')">
-          <span>${escHtml(b.name)}</span><span class="tag">${escHtml(b.berufsgruppe)}</span>
-        </div>`
-      ).join('');
-      dd.classList.add('open');
-    } catch {
-      dd.classList.remove('open');
-    }
-  }, 250);
+  setText('f-beruf-hinweis', '');
+  fortschrittAktualisieren();
 }
 
-function selectFormBeruf(name) {
-  const input = document.getElementById('f-beruf');
-  if (input) input.value = name;
-  closeFormBerufDropdown();
-}
-
-function closeFormBerufDropdown() {
-  const dd = document.getElementById('f-beruf-dropdown');
-  if (dd) dd.classList.remove('open');
+// Liefert true, wenn der Beruf feststeht
+async function formBerufPruefen() {
+  if (formBeruf) return true;
+  const feld = document.getElementById('f-beruf');
+  const text = feld.value.trim();
+  if (!text || !sucheFormular) return false;
+  let b = null;
+  try { b = await sucheFormular.aufloesen(); } catch { /* keine Verbindung: unten Hinweis */ }
+  // Inzwischen ausgewählt oder weitergetippt?
+  if (formBeruf) return true;
+  if (feld.value.trim() !== text) return false;
+  if (b) { formBerufSetzen(b); sucheFormular.schliessen(); return true; }
+  if (document.activeElement !== feld)
+    setText('f-beruf-hinweis', 'Wähl bitte noch den passenden Beruf aus der Liste.');
+  return false;
 }
 
 // Init beim Seitenstart: die aufgerufene Adresse auswerten
 window.addEventListener('DOMContentLoaded', async () => {
   if (TURNSTILE_SITEKEY) document.querySelectorAll('[data-turnstile-hinweis]').forEach(el => { el.hidden = false; });
-  loadStats();
+  suchfelderEinrichten();
   ladeBewerteteBerufe();
 
   const pfad = location.pathname.replace(/\/+$/, '') || '/';
@@ -1819,10 +1787,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   const alterName = alterParameter || (hash.startsWith('#beruf=') ? decodeURIComponent(hash.slice(7)) : null);
   if (alterName) {
     try {
-      const { data } = await sb.from('berufe').select('name, berufsgruppe, dkz_id').ilike('name', alterName).limit(1);
-      if (data?.length) {
-        history.replaceState({ seite: 'home' }, '', '/');
-        showBeruf(data[0].name, data[0].berufsgruppe, data[0].dkz_id || '');
+      const { data } = await sb.from('berufe').select('name, berufsgruppe, dkz_id').ilike('name', alterName).limit(10);
+      const [b] = berufsuche.zusammenfassen(data);
+      if (b) {
+        showBeruf(b.name, b.berufsgruppe, b.dkz_id || '', true);
+        history.replaceState({ seite: 'beruf', beruf: b.name, gruppe: b.berufsgruppe, dkz: b.dkz_id }, '', '/beruf/' + slugify(b.name));
         return;
       }
     } catch { /* weiter zur Startseite */ }
@@ -1830,10 +1799,13 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // 3. Feste Seiten: /bewerten, /impressum …  (auch alte #bewerten-Links)
   const seite = PFAD_SEITEN[pfad] || (hash && SEITEN_PFADE[hash.slice(1)] ? hash.slice(1) : null);
+  // Wer von Google oder aus einer Anzeige direkt hier landet, kommt mit
+  // „Zurück“ auch dorthin zurück. Früher schob die Seite unbemerkt die
+  // Startseite dazwischen – das wertet Google seit Juni 2026 als Spam
+  // („back button hijacking“).
   if (seite && seite !== 'home') {
-    history.replaceState({ seite: 'home' }, '', '/');
     showPage(seite, true);
-    history.pushState({ seite }, '', SEITEN_PFADE[seite]);
+    history.replaceState({ seite, einstieg: true }, '', SEITEN_PFADE[seite]);
     return;
   }
 
@@ -1881,215 +1853,6 @@ function switchTabByName(tabId) {
   if (tabId === 'tab-stellen') ladeStellen();
 }
 
-// ════════════════════════════════════════
-// LIVE SUCHE – BERUFENET API
-// ════════════════════════════════════════
-async function handleSearch(val) {
-  const dd = document.getElementById('search-dropdown');
-
-  if (!val || val.length < 2) {
-    dd.classList.remove('open');
-    return;
-  }
-
-  // Debounce: warte 300ms nach letztem Tastendruck
-  clearTimeout(searchTimeout);
-  searchTimeout = setTimeout(() => fetchBerufe(val), 300);
-}
-
-// ════════════════════════════════════════
-// UMGANGSSPRACHE → OFFIZIELLE BERUFSBEZEICHNUNG
-// Menschen suchen wie sie sprechen ("KFZler"), nicht wie
-// BERUFENET schreibt ("Kraftfahrzeugmechatroniker/in").
-// Diese Liste übersetzt beim Suchen – einfach erweiterbar.
-// ════════════════════════════════════════
-const SYNONYME = {
-  // Fahrzeug & Technik
-  'kfz': ['kraftfahrzeug'],
-  'kfzler': ['kraftfahrzeug'],
-  'automechaniker': ['kraftfahrzeugmechatroniker'],
-  'autoschlosser': ['kraftfahrzeugmechatroniker'],
-  'automechatroniker': ['kraftfahrzeugmechatroniker'],
-  'schrauber': ['kraftfahrzeugmechatroniker'],
-  'lkw fahrer': ['berufskraftfahrer'],
-  'lkwfahrer': ['berufskraftfahrer'],
-  'trucker': ['berufskraftfahrer'],
-  'busfahrer': ['berufskraftfahrer'],
-  'zugführer': ['triebfahrzeugführer'],
-  'lokführer': ['triebfahrzeugführer'],
-  'pilot': ['luftfahrzeugführer', 'pilot'],
-
-  // IT & Büro
-  'it': ['informationstechnik', 'informatik'],
-  'itler': ['informatik', 'informationstechnik'],
-  'programmierer': ['fachinformatiker', 'informatik', 'softwareentwickl'],
-  'entwickler': ['fachinformatiker', 'softwareentwickl'],
-  'softwareentwickler': ['fachinformatiker', 'softwareentwickl'],
-  'informatiker': ['informatik', 'fachinformatiker'],
-  'admin': ['systemadministrator', 'fachinformatiker'],
-  'sekretärin': ['büromanagement', 'sekretär'],
-  'sekretär': ['büromanagement', 'sekretär'],
-  'bürokaufmann': ['büromanagement'],
-  'bürokauffrau': ['büromanagement'],
-  'bürokraft': ['büromanagement'],
-  'buchhalter': ['buchhaltung', 'finanzbuchhalter'],
-  'sachbearbeiter': ['sachbearbeit'],
-
-  // Gesundheit & Pflege
-  'krankenschwester': ['pflegefachfrau', 'pflegefach', 'gesundheits- und krankenpfleg'],
-  'krankenpfleger': ['pflegefachmann', 'pflegefach', 'gesundheits- und krankenpfleg'],
-  'pfleger': ['pflegefach', 'altenpfleg'],
-  'pflegerin': ['pflegefach', 'altenpfleg'],
-  'altenpfleger': ['altenpfleg', 'pflegefach'],
-  'arzthelferin': ['medizinische fachangestellte', 'medizinisch'],
-  'sprechstundenhilfe': ['medizinische fachangestellte'],
-  'zahnarzthelferin': ['zahnmedizinische fachangestellte'],
-  'apothekenhelferin': ['pharmazeutisch-kaufmännische'],
-  'hebamme': ['hebamme', 'entbindungspfleger'],
-  'sanitäter': ['rettungssanitäter', 'notfallsanitäter'],
-  'physio': ['physiotherapeut'],
-
-  // Handwerk & Bau
-  'elektriker': ['elektroniker', 'elektro'],
-  'elektro': ['elektroniker'],
-  'installateur': ['anlagenmechaniker'],
-  'klempner': ['anlagenmechaniker', 'klempner'],
-  'heizungsbauer': ['anlagenmechaniker'],
-  'sanitär': ['anlagenmechaniker'],
-  'schreiner': ['tischler', 'schreiner'],
-  'maurer': ['maurer'],
-  'zimmermann': ['zimmerer'],
-  'dachdecker': ['dachdecker'],
-  'schlosser': ['metallbauer', 'industriemechaniker'],
-  'schweißer': ['schweiß', 'metallbauer'],
-  'gärtner': ['gärtner', 'garten- und landschaftsbau'],
-  'landschaftsgärtner': ['garten- und landschaftsbau'],
-
-  // Handel & Gastro
-  'verkäufer': ['verkäufer', 'kaufmann im einzelhandel'],
-  'verkäuferin': ['verkäufer', 'kauffrau im einzelhandel'],
-  'kassiererin': ['verkäufer', 'einzelhandel'],
-  'einzelhandelskaufmann': ['einzelhandel'],
-  'koch': ['koch', 'köchin'],
-  'kellner': ['restaurantfachmann', 'fachkraft für gastronomie'],
-  'kellnerin': ['restaurantfachfrau', 'fachkraft für gastronomie'],
-  'bäcker': ['bäcker'],
-  'metzger': ['fleischer', 'metzger'],
-  'friseur': ['friseur'],
-  'frisör': ['friseur'],
-
-  // Soziales & Bildung
-  'erzieher': ['erzieher'],
-  'kindergärtnerin': ['erzieher', 'kinderpfleg'],
-  'lehrer': ['lehrer', 'lehramt'],
-  'sozialarbeiter': ['sozialarbeit', 'sozialpädagog'],
-  'sozialpädagoge': ['sozialpädagog', 'sozialarbeit'],
-
-  // Wirtschaft & Recht
-  'anwalt': ['rechtsanwalt', 'jurist'],
-  'rechtsanwaltsgehilfin': ['rechtsanwaltsfachangestellte'],
-  'steuerberater': ['steuerberater', 'steuerfachangestellte'],
-  'banker': ['bankkaufmann', 'bankkauffrau'],
-  'versicherungsmakler': ['versicherungskaufmann', 'versicherung'],
-  'schadenregulierer': ['schadensregulierer'],
-  'schadensregulierer': ['schadensregulierer'],
-  'personaler': ['personal', 'human resources'],
-  'hr': ['personal', 'human resources'],
-  'controller': ['controlling'],
-  'einkäufer': ['einkauf'],
-
-  // Logistik & Sicherheit
-  'lagerist': ['fachkraft für lagerlogistik', 'fachlagerist'],
-  'lagerarbeiter': ['fachlagerist', 'lagerlogistik'],
-  'staplerfahrer': ['fachlagerist', 'lagerlogistik'],
-  'paketbote': ['zusteller', 'post'],
-  'postbote': ['zusteller', 'post'],
-  'wachmann': ['schutz und sicherheit', 'werkschutz'],
-  'sicherheitsmann': ['schutz und sicherheit'],
-  'polizist': ['polizeivollzugsdienst', 'polizei'],
-  'feuerwehrmann': ['brandmeister', 'feuerwehr'],
-  'soldat': ['soldat', 'bundeswehr'],
-
-  // Medien & Design
-  'grafiker': ['mediengestalter', 'grafikdesign'],
-  'grafikdesigner': ['grafikdesign', 'mediengestalter'],
-  'fotograf': ['fotograf'],
-  'journalist': ['journalis', 'redakteur'],
-  'texter': ['redakteur', 'text']
-};
-
-// Erweitert einen Suchbegriff um passende Fachbegriffe
-function erweitereSuchbegriff(begriff) {
-  const q = begriff.toLowerCase().trim();
-  const varianten = new Set([q]);
-
-  // Direkter Treffer im Verzeichnis
-  if (SYNONYME[q]) {
-    SYNONYME[q].forEach(v => varianten.add(v));
-    return [...varianten];
-  }
-
-  // Teiltreffer nur ab 4 Zeichen und nur wenn der Eintrag
-  // mit der Eingabe beginnt ("kfzme" → "kfz" nein, "kfz" → "kfzler" ja).
-  // So löst "sch" nicht schreiner/schweißer/schadensregulierer gleichzeitig aus.
-  if (q.length >= 4) {
-    for (const [umgangssprachlich, fachbegriffe] of Object.entries(SYNONYME)) {
-      if (umgangssprachlich.startsWith(q)) {
-        fachbegriffe.forEach(v => varianten.add(v));
-      }
-    }
-  }
-
-  // Mehrwortsuche: erstes Wort prüfen ("kfz mechaniker" → "kfz")
-  const ersterTeil = q.split(/\s+/)[0];
-  if (ersterTeil !== q && SYNONYME[ersterTeil]) {
-    SYNONYME[ersterTeil].forEach(v => varianten.add(v));
-  }
-
-  // Nie mehr als 4 Varianten – schont die Datenbank
-  return [...varianten].slice(0, 4);
-}
-
-// Sortiert Treffer nach Relevanz:
-// 1. Name beginnt mit dem Suchbegriff
-// 2. Ein Wort im Namen beginnt damit
-// 3. Rest (kommt irgendwo vor)
-// Bei gleichem Rang: kürzere Namen zuerst
-function sortiereNachRelevanz(liste, suchbegriff, varianten) {
-  const q = suchbegriff.toLowerCase().trim();
-  const alle = varianten && varianten.length ? varianten : [q];
-
-  const rang = (name) => {
-    const n = name.toLowerCase();
-    // Bester Rang über alle Suchvarianten
-    let best = 4;
-    for (const v of alle) {
-      // Originalbegriff bekommt Vorrang vor Synonymen
-      const bonus = v === q ? 0 : 0.5;
-      if (n.startsWith(v)) best = Math.min(best, 0 + bonus);
-      else if (new RegExp('[\\s\\-/(,]' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(n)) best = Math.min(best, 1 + bonus);
-      else if (n.includes(v)) best = Math.min(best, 2 + bonus);
-    }
-    return best;
-  };
-
-  return liste.sort((a, b) => {
-    const ra = rang(a.name), rb = rang(b.name);
-    if (ra !== rb) return ra - rb;
-    return a.name.length - b.name.length;
-  });
-}
-
-// Entfernt Duplikate (gleicher Name in mehreren Berufsgruppen)
-function entdupliziere(liste) {
-  const gesehen = new Set();
-  return liste.filter(b => {
-    if (gesehen.has(b.name)) return false;
-    gesehen.add(b.name);
-    return true;
-  });
-}
-
 // Hält anonym fest, welche Berufsseiten geöffnet werden.
 // Daraus entsteht die Sitemap – so findet Google die Seiten,
 // die Menschen tatsächlich interessieren.
@@ -2124,50 +1887,6 @@ function protokolliereSuche(begriff, trefferAnzahl) {
   }, 1200);
 }
 
-async function fetchBerufe(suchbegriff) {
-  const dd = document.getElementById('search-dropdown');
-
-  dd.innerHTML = `<div class="search-item" style="color:var(--muted);justify-content:center;gap:.5rem">
-    <span class="search-spinner"></span> Suche läuft…</div>`;
-  dd.classList.add('open');
-
-  try {
-    const q = suchbegriff.toLowerCase().trim();
-    const varianten = erweitereSuchbegriff(q);
-
-    // Für jede Variante zwei Abfragen: "beginnt mit" und "enthält"
-    const abfragen = [];
-    for (const v of varianten) {
-      abfragen.push(sb.from('berufe').select('name, berufsgruppe, dkz_id').ilike('name_lower', `${v}%`).limit(15));
-      abfragen.push(sb.from('berufe').select('name, berufsgruppe, dkz_id').ilike('name_lower', `%${v}%`).limit(25));
-    }
-
-    const ergebnisse = await Promise.all(abfragen);
-    const zusammen = ergebnisse.flatMap(r => r.data || []);
-    const treffer = sortiereNachRelevanz(entdupliziere(zusammen), q, varianten).slice(0, 10);
-
-    if (!treffer.length) {
-      protokolliereSuche(q, 0);
-      // Originalschreibweise übergeben – der Hinweis zeigt den Begriff an
-      await sucheUeberStellenanzeigen(suchbegriff.trim(), dd);
-      return;
-    }
-
-    dd.innerHTML = treffer.map(b =>
-      `<div class="search-item" onmousedown="showBeruf('${b.name.replace(/'/g,"\\'")}', '${b.berufsgruppe}', '${b.dkz_id||''}')">
-        <span>${escHtml(b.name)}</span><span class="tag">${escHtml(b.berufsgruppe)}</span>
-      </div>`
-    ).join('');
-
-    protokolliereSuche(q, treffer.length);
-
-  } catch (err) {
-    dd.innerHTML = `<div class="search-item" style="color:var(--muted)">Suche nicht verfügbar</div>${getFallbackBerufe(suchbegriff)}`;
-  }
-
-  dd.classList.add('open');
-}
-
 // ════════════════════════════════════════
 // FALLBACK ÜBER STELLENANZEIGEN
 //
@@ -2177,68 +1896,8 @@ async function fetchBerufe(suchbegriff) {
 // der seine eigene Stellenbezeichnung eingibt, trotzdem beim richtigen Beruf.
 // ════════════════════════════════════════
 
-function keinTrefferAnzeigen(dd, zusatz) {
-  dd.innerHTML = `<div class="search-item" style="color:var(--muted);display:block;line-height:1.5">
-    ${zusatz ? escHtml(zusatz) + '<br>' : ''}Kein Beruf gefunden –
-    <strong onclick="showPage('bewerten')" style="cursor:pointer;color:var(--accent)">trotzdem bewerten</strong>
-  </div>`;
-  dd.classList.add('open');
-}
-
-// Sucht zu einer Bezeichnung der Jobbörse den passenden Beruf bei uns.
-// Die beiden Systeme schreiben nicht gleich: die Jobbörse sagt
-// "Versicherungskaufmann/-frau", unsere Tabelle "Kaufmann/-frau -
-// Versicherungen und Finanzanlagen".
-async function findeBerufZuBezeichnung(bezeichnung, nurGenau) {
-  const hole = async (muster, limit = 10) => {
-    try {
-      const { data } = await sb.from('berufe')
-        .select('name, berufsgruppe, dkz_id').ilike('name', muster).limit(limit);
-      return data || [];
-    } catch { return []; }
-  };
-
-  // 1. Wortgleich
-  let t = await hole(bezeichnung, 1);
-  if (t.length) return t[0];
-
-  // 2. Ohne Klammerzusatz, auch als Wortanfang
-  const schlicht = bezeichnung.replace(/\s*\([^)]*\)/g, '').trim();
-  if (!schlicht) return null;
-  t = await hole(schlicht + '%', 1);
-  if (t.length) return t[0];
-
-  // Beim Durchgehen mehrerer Kandidaten hier aufhören – der unschärfere
-  // Teil unten würde sonst beim ersten Kandidaten irgendetwas finden.
-  if (nurGenau) return null;
-
-  // 3. Zusammengesetzte Wörter schrittweise kürzen.
-  //    "Versicherungskaufmann" → "Versicherung" findet den Kaufmann.
-  const woerter = schlicht.split(/[^A-Za-zÄÖÜäöüß]+/).filter(w => w.length >= 5);
-  const laengste = [...woerter].sort((a, b) => b.length - a.length).slice(0, 2);
-
-  for (const wort of laengste) {
-    const staemme = [...new Set([wort, wort.slice(0, 12), wort.slice(0, 10), wort.slice(0, 8)])]
-      .filter(s => s.length >= 7);
-    for (const stamm of staemme) {
-      const kandidaten = await hole('%' + stamm + '%', 10);
-      if (!kandidaten.length) continue;
-      // Von mehreren Kandidaten den nehmen, der die übrigen Wörter mitbringt
-      const rest = woerter.filter(w => w !== wort).map(w => w.toLowerCase().slice(0, 6));
-      let beste = kandidaten[0], bestwert = -1;
-      for (const k of kandidaten) {
-        const n = k.name.toLowerCase();
-        const wert = rest.filter(r => n.includes(r)).length;
-        if (wert > bestwert) { bestwert = wert; beste = k; }
-      }
-      return beste;
-    }
-  }
-  return null;
-}
-
 // Merkt sich die gerade vorgeschlagene Zuordnung. Gespeichert wird sie erst,
-// wenn der Besucher den Vorschlag auch anklickt – siehe oeffneAusFallback().
+// wenn der Besucher den Vorschlag auch anklickt – siehe suchfelderEinrichten().
 let offenesSynonym = null;
 
 function synonymBestaetigen(berufName) {
@@ -2251,36 +1910,24 @@ function synonymBestaetigen(berufName) {
   }).catch(() => { /* nicht kritisch */ });
 }
 
-function oeffneAusFallback(name, gruppe, dkz) {
-  synonymBestaetigen(name);
-  showBeruf(name, gruppe, dkz);
-}
-
-async function sucheUeberStellenanzeigen(begriff, dd) {
+// Liefert { hinweis, beruf } oder null. Aufgerufen von berufsuche.js, wenn die
+// normale Suche nichts findet.
+async function berufUeberStellenanzeigen(begriff, nochAktuell) {
+  offenesSynonym = null;
   // Bruchstücke nicht nachschlagen: Beim Tippen von "Schadensachbearbeiter"
-  // liefe der Fallback sonst auch für "schadensac" – und ordnet dann
-  // irgendetwas zu. Erst ab einer gewissen Länge, und erst wenn der
-  // Besucher mit dem Tippen fertig ist.
-  if (begriff.length < 5) { keinTrefferAnzeigen(dd); return; }
-
-  dd.innerHTML = `<div class="search-item" style="color:var(--muted);justify-content:center;gap:.5rem">
-    <span class="search-spinner"></span> Suche in Stellenanzeigen…</div>`;
-  dd.classList.add('open');
-
+  // liefe das sonst auch für "schadensac" – und ordnet dann irgendetwas zu.
+  if (begriff.length < 5) return null;
   // Tippt er weiter, bricht dieser Durchgang ab – der nächste übernimmt
   await new Promise(r => setTimeout(r, 600));
-  const feld = document.querySelector('.search-input');
-  if (feld && feld.value.trim() !== begriff) return;
+  if (!nochAktuell()) return null;
 
   let hauptberuf = null, stellen = 0, gemerkt = null, kandidaten = [];
 
   // 1. Haben wir diesen Begriff schon einmal aufgelöst?
-  try {
-    const { data } = await sb.from('berufs_synonyme')
-      .select('hauptberuf, beruf_name, stellen')
-      .eq('begriff_lower', begriff.toLowerCase()).maybeSingle();
-    if (data) { gemerkt = data; hauptberuf = data.hauptberuf; stellen = data.stellen || 0; }
-  } catch { /* Tabelle fehlt vielleicht noch – dann eben die Jobbörse */ }
+  const { data: bekannt } = await sb.from('berufs_synonyme')
+    .select('hauptberuf, beruf_name, stellen')
+    .eq('begriff_lower', begriff.toLowerCase()).maybeSingle();
+  if (bekannt) { gemerkt = bekannt; hauptberuf = bekannt.hauptberuf; stellen = bekannt.stellen || 0; }
 
   // 2. Sonst die Jobbörse fragen
   if (!hauptberuf) {
@@ -2298,75 +1945,37 @@ async function sucheUeberStellenanzeigen(begriff, dd) {
       }
     } catch { /* unten abgefangen */ }
   }
+  if (!hauptberuf || !nochAktuell()) return null;
 
-  if (!hauptberuf) { keinTrefferAnzeigen(dd); return; }
-
-  // 3. Auf einen Beruf bei uns abbilden.
-  //    Die Jobbörse nennt mehrere Berufe pro Suchbegriff und nicht jeder
-  //    steht bei uns. Bei "Schadensachbearbeiter" ist der häufigste
-  //    "Versicherungskaufmann/-frau" (haben wir nicht), der drittplatzierte
-  //    "Schadensregulierer/in" aber schon – und der passt sogar besser.
-  let beruf = null;
+  // 3. Auf einen Beruf bei uns abbilden. Die beiden Systeme schreiben nicht
+  //    gleich: Die Jobbörse sagt "Versicherungskaufmann/-frau", unsere Tabelle
+  //    "Kaufmann/-frau - Versicherungen und Finanzanlagen". Damit kommt die
+  //    normale Suche zurecht. Sie nennt außerdem mehrere Berufe pro Begriff,
+  //    den häufigsten zuerst – der erste, den wir gut treffen, gewinnt.
+  let beruf = null, naechstbester = null;
   if (gemerkt && gemerkt.beruf_name) {
     const { data } = await sb.from('berufe')
-      .select('name, berufsgruppe, dkz_id').eq('name', gemerkt.beruf_name).limit(1);
-    beruf = data && data[0];
+      .select('name, berufsgruppe, dkz_id').eq('name', gemerkt.beruf_name).limit(10);
+    beruf = berufsuche.zusammenfassen(data)[0];
   }
-  if (!beruf) {
-    for (const k of (kandidaten.length ? kandidaten : [hauptberuf])) {
-      beruf = await findeBerufZuBezeichnung(k, true);  // nur exakt/Wortanfang
-      if (beruf) { hauptberuf = k; break; }
-    }
+  for (const k of (kandidaten.length ? kandidaten : [hauptberuf]).slice(0, 3)) {
+    if (beruf || !nochAktuell()) break;
+    const treffer = await berufsuche.suchen(sb, k, 5);
+    beruf = berufsuche.passend(treffer);
+    if (beruf) hauptberuf = k;
+    naechstbester = naechstbester || treffer[0];
   }
-  // Erst wenn keiner davon passt: der unschärfere Versuch über Wortstämme
-  if (!beruf) beruf = await findeBerufZuBezeichnung(hauptberuf);
+  beruf = beruf || naechstbester;
+  if (!beruf || !nochAktuell()) return null;
 
   // 4. Zuordnung vormerken. Gespeichert wird sie erst, wenn der Besucher
   //    den Vorschlag anklickt – dann hat ein Mensch sie bestätigt.
   offenesSynonym = gemerkt ? null : { begriff, hauptberuf, stellen };
 
-  const stellenText = stellen > 0
-    ? `${stellen.toLocaleString('de-DE')} Stellenangebote heißen „${begriff}“.`
-    : `„${begriff}“ kommt in Stellenanzeigen vor.`;
-
-  if (!beruf) { keinTrefferAnzeigen(dd, stellenText); return; }
-
-  dd.innerHTML = `
-    <div class="such-hinweis">${escHtml(stellenText)} Geführt wird das als:</div>
-    <div class="search-item" onmousedown="oeffneAusFallback('${beruf.name.replace(/'/g, "\\'")}', '${beruf.berufsgruppe}', '${beruf.dkz_id || ''}')">
-      <span>${escHtml(beruf.name)}</span><span class="tag">${escHtml(beruf.berufsgruppe)}</span>
-    </div>
-    <div class="such-hinweis such-hinweis-fuss">
-      Passt nicht? <strong onclick="showPage('bewerten')" style="cursor:pointer;color:var(--accent)">Trotzdem bewerten</strong>
-    </div>`;
-  dd.classList.add('open');
-}
-
-// Fallback mit lokalen Beispielberufen falls API nicht erreichbar
-function getFallbackBerufe(val) {
-  const fallback = [
-    { name: 'Elektroniker/in', gruppe: 'Ausbildungsberuf' },
-    { name: 'Mechatroniker/in', gruppe: 'Ausbildungsberuf' },
-    { name: 'Fachinformatiker/in – Anwendungsentwicklung', gruppe: 'Ausbildungsberuf' },
-    { name: 'Fachinformatiker/in – Systemintegration', gruppe: 'Ausbildungsberuf' },
-    { name: 'Pflegefachkraft', gruppe: 'Ausbildungsberuf' },
-    { name: 'Industriemechaniker/in', gruppe: 'Ausbildungsberuf' },
-    { name: 'Kaufmann/frau für Büromanagement', gruppe: 'Ausbildungsberuf' },
-    { name: 'Erzieher/in', gruppe: 'Ausbildungsberuf' },
-    { name: 'Kfz-Mechatroniker/in', gruppe: 'Ausbildungsberuf' },
-    { name: 'Koch/Köchin', gruppe: 'Ausbildungsberuf' },
-  ];
-  const matches = fallback.filter(b => b.name.toLowerCase().includes(val.toLowerCase()));
-  return matches.slice(0,5).map(b =>
-    `<div class="search-item" onmousedown="showBeruf('${b.name}', 100, '')">
-      <span>${b.name}</span>
-      <span class="tag">${b.gruppe}</span>
-    </div>`
-  ).join('');
-}
-
-function closeSearch() {
-  setTimeout(() => document.getElementById('search-dropdown').classList.remove('open'), 150);
+  const anzahl = stellen > 0
+    ? `Zu „${begriff}“ gibt es gerade ${stellen.toLocaleString('de-DE')} Stellenangebot${stellen === 1 ? '' : 'e'}. `
+    : '';
+  return { hinweis: anzahl + 'Am ehesten passt:', beruf };
 }
 
 // ════════════════════════════════════════
@@ -2389,21 +1998,13 @@ async function loadAehnlicheBerufe(dkzId) {
       .from('berufe')
       .select('name, berufsgruppe, dkz_id')
       .ilike('name_lower', '%' + stamm.toLowerCase().slice(0, Math.max(4, stamm.length - 2)) + '%')
-      .limit(30);
+      .limit(120);
 
     if (error || !data?.length) { widget.style.display = 'none'; return; }
 
-    // Duplikate und den aktuellen Beruf entfernen
-    const gesehen = new Set([name]);
-    const treffer = [];
-    for (const b of data) {
-      if (gesehen.has(b.name)) continue;
-      // Spezialisierungen (gleicher Stamm mit Bindestrich) hat schon das andere Widget
-      if (basisName(b.name) === basisName(name)) continue;
-      gesehen.add(b.name);
-      treffer.push(b);
-      if (treffer.length >= 5) break;
-    }
+    // Ohne Spezialisierungen (gleicher Stamm) – die hat schon das andere Widget
+    const treffer = berufsuche.zusammenfassen(data)
+      .filter(b => basisName(b.name) !== basisName(name)).slice(0, 5);
 
     if (!treffer.length) { widget.style.display = 'none'; return; }
 
@@ -2481,15 +2082,53 @@ function monatsgehaelter(n) {
   return zahlDe(n) + (Number(n) === 1 ? ' Monatsgehalt' : ' Monatsgehälter');
 }
 
+// Was jemand ins Gehaltsfeld tippt: „3.500“, „3 500“, „3500,50“, „3.500,- €“.
+// Vorher war das ein reines Zahlenfeld. Dort wurde aus „3.500“ eine 3 –
+// gespeichert als 3 € im Monat.
+const GEHALT_MIN = 100, GEHALT_AUFFAELLIG = 12000, GEHALT_MAX = 30000;
+let gehaltBestaetigt = null;
+
+function gehaltLesen() {
+  const t = (document.getElementById('f-gehalt')?.value || '')
+    .replace(/[^\d.,]/g, '')
+    .replace(/[.,]+$/, '')
+    .replace(/[.,]\d{1,2}$/, '');          // Cent weglassen
+  return parseInt(t.replace(/[.,]/g, ''), 10) || null;
+}
+
 function gehaltVorschau() {
   const ziel = document.getElementById('gehalt-vorschau');
   if (!ziel) return;
-  const monat = parseInt(document.getElementById('f-gehalt')?.value, 10);
+  const monat = gehaltLesen();
+  if (!monat) { ziel.textContent = ''; return; }
+
+  // Sieht nach Jahresgehalt aus? Dann das Umrechnen anbieten.
+  if (monat > GEHALT_AUFFAELLIG) {
+    const zwoelftel = Math.round(monat / 12 / 10) * 10;
+    ziel.innerHTML = zwoelftel <= GEHALT_MAX
+      ? `${monat.toLocaleString('de-DE')} € im Monat? Falls das dein Jahresgehalt ist: `
+        + `<button type="button" class="link-knopf" onclick="gehaltUebernehmen(${zwoelftel})">${zwoelftel.toLocaleString('de-DE')} € im Monat eintragen</button>`
+      : 'Gemeint ist das Brutto pro Monat, zum Beispiel 3.200 €.';
+    return;
+  }
+  if (monat < GEHALT_MIN) { ziel.textContent = 'Gemeint ist das Brutto pro Monat, zum Beispiel 3.200 €.'; return; }
+
   const bonusRoh = document.getElementById('f-bonus')?.value;
-  if (!monat || monat <= 0 || bonusRoh === '' || bonusRoh == null) { ziel.textContent = ''; return; }
+  if (bonusRoh === '' || bonusRoh == null) { ziel.textContent = ''; return; }
   const bonus = parseFloat(bonusRoh);
   const jahr = Math.round(monat * (12 + bonus) / 100) * 100;
   ziel.innerHTML = `Das macht rund <strong>${jahr.toLocaleString('de-DE')} € brutto im Jahr</strong> – ${monatsgehaelter(12 + bonus)}.`;
+}
+
+function gehaltUebernehmen(monat) {
+  document.getElementById('f-gehalt').value = monat.toLocaleString('de-DE');
+  gehaltVorschau();
+}
+
+// Beim Verlassen des Feldes einheitlich schreiben: 3500 → 3.500
+function gehaltFormatieren() {
+  const n = gehaltLesen();
+  if (n) document.getElementById('f-gehalt').value = n.toLocaleString('de-DE');
 }
 
 function setStarForm(type, val) {
@@ -2519,11 +2158,29 @@ document.addEventListener('DOMContentLoaded', () => {
     gruppe.addEventListener('mouseleave', () => sterne.forEach(x => x.classList.remove('vorschau')));
   });
   fortschrittAktualisieren();
+
+  // Für die Anzeigen-Auswertung: Jemand hat angefangen, das Formular
+  // auszufüllen. Zählt einmal je Besuch (nur mit Einwilligung, nur der
+  // Ereignisname, siehe einwilligung.js).
+  const formular = document.getElementById('page-bewerten');
+  const angefangen = e => {
+    if (e.type === 'click' && !e.target.closest('.stern, .skill-opt, .toggle-opt')) return;
+    formular.removeEventListener('input', angefangen);
+    formular.removeEventListener('click', angefangen);
+    // Direkt auf dem Formular gelandet: Ab jetzt stehen Eingaben auf dem
+    // Spiel, und „Zurück“ (am iPhone ein Wisch vom Rand) würde sie ohne
+    // Nachfrage verwerfen. Der Zwischenschritt sorgt dafür, dass wir fragen.
+    if (history.state && history.state.seite === 'bewerten' && history.state.einstieg)
+      history.pushState({ seite: 'bewerten' }, '', '/bewerten');
+    if (window.werbung) werbung.bewertungGestartet();
+  };
+  formular.addEventListener('input', angefangen);
+  formular.addEventListener('click', angefangen);
 });
 
 // Skill-Chip umschalten und Zähler aktualisieren
 function skillWaehlen(el) {
-  el.classList.toggle('sel');
+  el.setAttribute('aria-pressed', String(el.classList.toggle('sel')));
   const n = document.querySelectorAll('#page-bewerten .skill-opt.sel').length;
   const z = document.getElementById('skill-zaehler');
   if (z) z.innerHTML = n ? `<strong>${n}</strong> ausgewählt` : '';
@@ -2531,7 +2188,7 @@ function skillWaehlen(el) {
 
 // Zeigt, wie viele Pflichtangaben stehen – und markiert erledigte Schritte
 function fortschrittAktualisieren() {
-  const beruf = (document.getElementById('f-beruf')?.value || '').trim().length > 0;
+  const beruf = !!formBeruf;
   const erwartung = formStars.expect > 0;
   const gesamt = formStars.overall > 0;
   const empfehlung = !!document.querySelector('#f-empfehlung .toggle-opt.sel');
@@ -2549,6 +2206,8 @@ function fortschrittAktualisieren() {
   if (wrap) wrap.classList.toggle('fertig', fertig === punkte.length);
 
   // Schritt-Karten abhaken
+  const gemahnt = document.querySelectorAll('.schritt.fehlt');
+  if (gemahnt.length) { gemahnt.forEach(el => el.classList.remove('fehlt')); hinweisSchliessen(); }
   document.getElementById('schritt-1')?.classList.toggle('erledigt', beruf);
   document.getElementById('schritt-2')?.classList.toggle('erledigt', erwartung);
   document.getElementById('schritt-4')?.classList.toggle('erledigt', gesamt && empfehlung);
@@ -2558,7 +2217,9 @@ function fortschrittAktualisieren() {
 function selectToggle(el, group) {
   el.closest('.toggle-group').querySelectorAll('.toggle-opt').forEach(o => {
     o.classList.remove('sel');
+    o.setAttribute('aria-pressed', 'false');
   });
   el.classList.add('sel');
+  el.setAttribute('aria-pressed', 'true');
   fortschrittAktualisieren();
 }

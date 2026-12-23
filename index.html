@@ -697,24 +697,22 @@
 <div class="page" id="page-vergleich">
   <div class="vergleich-page">
     <h2>Berufe vergleichen</h2>
-    <div style="display:flex;gap:1rem;margin-bottom:2rem;flex-wrap:wrap;align-items:flex-start">
-      <div style="position:relative;flex:1 1 220px;max-width:280px">
-        <input id="v-input-1" class="search-input" style="max-width:none" type="text"
+    <div class="v-felder">
+      <div class="v-feld">
+        <input id="v-input-1" class="search-input" type="text"
           placeholder="Erster Beruf" aria-label="Erster Beruf"
           autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-        <div class="search-dropdown" id="v-dropdown-1" style="border-radius:14px"></div>
+        <div class="search-dropdown" id="v-dropdown-1"></div>
       </div>
-      <div style="position:relative;flex:1 1 220px;max-width:280px">
-        <input id="v-input-2" class="search-input" style="max-width:none" type="text"
+      <div class="v-feld">
+        <input id="v-input-2" class="search-input" type="text"
           placeholder="Zweiter Beruf" aria-label="Zweiter Beruf"
           autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-        <div class="search-dropdown" id="v-dropdown-2" style="border-radius:14px"></div>
+        <div class="search-dropdown" id="v-dropdown-2"></div>
       </div>
       <button class="search-btn" style="position:static;transform:none" onclick="vergleicheBerufe()">Vergleichen</button>
     </div>
-    <p class="abschnitt-lead" style="margin:-1.25rem 0 2rem;font-size:.85rem">
-      Tipp: Wähl die Berufe aus der Vorschlagsliste – dann stimmt die Schreibweise.
-    </p>
+    <p class="v-tipp">Tipp: Wähl die Berufe aus der Vorschlagsliste – dann stimmt die Schreibweise.</p>
     <div class="vergleich-grid" id="vergleich-grid">
       <div class="v-card" id="v-card-1">
         <h3 style="color:var(--muted)">Beruf 1</h3>
@@ -805,7 +803,7 @@
         <code id="loeschcode-wert" style="font-size:1rem;font-weight:700;letter-spacing:.06em;background:var(--bg-soft);padding:.35rem .6rem;border-radius:8px;user-select:all"></code>
         <button type="button" class="modal-btn" style="padding:.4rem .9rem;font-size:.8rem" onclick="loeschcodeKopieren()">Kopieren</button>
       </div>
-      <p style="font-size:.72rem;color:var(--muted);line-height:1.45;margin-top:.45rem">Damit kannst du deine Bewertung später selbst löschen, unter „Bewertung löschen“ unten auf der Seite. Wir zeigen ihn nur jetzt – heb ihn dir auf, wenn du das möchtest.</p>
+      <p style="font-size:.72rem;color:var(--muted);line-height:1.45;margin:.45rem 0 0">Damit kannst du deine Bewertung später selbst löschen, unter „Bewertung löschen“ unten auf der Seite. Wir zeigen ihn nur jetzt – heb ihn dir auf, wenn du das möchtest.</p>
     </div>
 
     <div style="background:var(--bg-soft);border-radius:16px;padding:1rem;margin-bottom:1rem">
@@ -838,8 +836,8 @@
       </div>
 
       <input type="email" id="nl-email" class="form-input" placeholder="deine@email.de" autocomplete="email" style="margin-bottom:.45rem;padding:.65rem .9rem;font-size:.9rem">
-      <p style="font-size:.68rem;color:var(--muted);line-height:1.4;text-align:left">Du bekommst eine Bestätigungsmail. Deine Adresse wird <strong>nicht</strong> mit der Bewertung verknüpft – Abmeldung jederzeit.</p>
-      <p id="nl-feedback" style="font-size:.8rem;margin-top:.4rem;display:none"></p>
+      <p style="font-size:.68rem;color:var(--muted);line-height:1.4;text-align:left;margin:0">Du bekommst eine Bestätigungsmail. Deine Adresse wird <strong>nicht</strong> mit der Bewertung verknüpft – Abmeldung jederzeit.</p>
+      <p id="nl-feedback" style="font-size:.8rem;margin:.4rem 0 0;display:none"></p>
     </div>
 
     <div style="display:flex;gap:.6rem;justify-content:center">

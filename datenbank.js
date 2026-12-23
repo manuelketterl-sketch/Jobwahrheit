@@ -42,6 +42,8 @@ window.datenbank = (adresse, schluessel) => {
       const liste = werte.map(w => /[,()"\\]/.test(w) ? '"' + String(w).replace(/["\\]/g, '\\$&') + '"' : w);
       return this.mit(spalte, 'in.(' + liste.join(',') + ')');
     }
+    // Ausdruck wie in der Bibliothek: "a.eq.1,and(b.eq.2,c.eq.3)"
+    or(ausdruck) { return this.mit('or', '(' + ausdruck + ')'); }
     order(spalte, { ascending = true } = {}) { return this.mit('order', spalte + (ascending ? '.asc' : '.desc')); }
     limit(anzahl) { return this.mit('limit', anzahl); }
     maybeSingle() { this.einzeln = true; return this.limit(1); }

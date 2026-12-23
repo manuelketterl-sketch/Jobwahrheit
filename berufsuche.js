@@ -14,6 +14,8 @@
 //   2. Grundform: weibliche Formen, (m/w/d), „für“, „im“ … fallen weg
 //   3. Umgangssprache aus der Liste SYNONYME („Putzfrau“, „Trucker“)
 //   4. zerlegte Zusammensetzungen („Bauingenieur“ → „Ingenieur/in - Bau“)
+//   5. nur wenn 1–4 nichts finden: Wörter mit Bindestrich („Lohnbuchhalter“
+//      → „Lohn- und Gehaltsbuchhalter/in“)
 // Ein Muster besteht aus Teilen, die alle im Namen vorkommen müssen.
 // ════════════════════════════════════════
 window.berufsuche = (() => {
@@ -301,6 +303,19 @@ window.berufsuche = (() => {
     return liste.slice(0, 7);
   }
 
+  // Amtliche Namen ziehen Wörter gern zusammen: „Kunststoff- und Kautschuk-
+  // technologe“, „Event-Manager“. Wer „Kunststofftechnologe“ oder „Eventmanager“
+  // tippt, findet das nicht. Deshalb das letzte Wort an jeder Stelle einmal
+  // trennen: „kunststoff-“ und „technologe“ müssen beide im Namen stehen.
+  function getrennt(eingabe) {
+    const woerter = normal(eingabe).split(' ').filter(w => w && !FUELLWOERTER.has(w)).map(grundform);
+    const wort = woerter.pop() || '', liste = [];
+    if (wort.length > 40) return liste;
+    for (let i = 3; i <= wort.length - 4; i++)
+      liste.push({ teile: [wort.slice(0, i) + '-', wort.slice(i), ...woerter], malus: 0.5 });
+    return liste;
+  }
+
   // „Erzieher/in“ → „erzieher“, „Physiotherapeut/in (Ausbildung)“ → „physiotherapeut“,
   // aber nichts bei „Makler/in (Handel)“ oder „Elektroniker/in - Prüffeld“
   function ohneZusatz(n) {
@@ -380,7 +395,25 @@ window.berufsuche = (() => {
     const antworten = await Promise.all(abfragen);
     if (antworten.every(a => a.error)) throw new Error('Suche nicht erreichbar');
 
-    const treffer = zusammenfassen(antworten.flatMap(a => a.data || []))
+    const treffer = ordnen(antworten.flatMap(a => a.data || []), liste, eingabe);
+    if (treffer.length) return treffer.slice(0, max);
+
+    // Nichts dabei: letzter Versuch mit getrennten Wörtern, in einer Abfrage
+    const teilungen = getrennt(eingabe);
+    if (!teilungen.length) return [];
+    const oder = teilungen
+      .map(m => 'and(' + m.teile.map(t => 'name_lower.ilike.*' + t + '*').join(',') + ')').join(',');
+    const { data } = await abfrage().or(oder).limit(80);
+    const letzte = ordnen(data, teilungen, eingabe);
+    // „Klavierbauer“: „… - Klavierbau“ vor „… - Cembalobau“
+    const wort = teilungen[0].teile[0].slice(0, -1) + teilungen[0].teile[1];
+    const gleich = b => { let i = wort.length; while (i > 3 && !b.name.toLowerCase().includes(wort.slice(0, i))) i--; return i; };
+    return letzte.sort((a, b) => Math.round((a._rang - b._rang) * 10) || gleich(b) - gleich(a)).slice(0, max);
+  }
+
+  // Der beste Treffer zuerst
+  function ordnen(zeilen, liste, eingabe) {
+    const treffer = zusammenfassen(zeilen)
       .map(b => ({ ...b, ...bewerten(b.name, liste, String(eingabe).toLowerCase()) }));
     // „Journalist/in“ und „Journalist/in (Ausbildung)“ sind derselbe Beruf
     const namen = new Set(treffer.map(b => b.name));
@@ -389,8 +422,7 @@ window.berufsuche = (() => {
       .filter(b => b._rang < 90)
       .sort((a, b) => a._rang - b._rang
         || haeufigkeit(a.name.toLowerCase()) - haeufigkeit(b.name.toLowerCase())
-        || a.name.length - b.name.length)
-      .slice(0, max);
+        || a.name.length - b.name.length);
   }
 
   // Ist klar, welcher Beruf gemeint ist? Dann muss niemand mehr auswählen.

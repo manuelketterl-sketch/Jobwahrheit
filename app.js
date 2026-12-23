@@ -1718,7 +1718,9 @@ function suchfelderEinrichten() {
   el('f-beruf').addEventListener('blur', () => setTimeout(formBerufPruefen, 250));
 
   sucheVergleich = [1, 2].map(nr => berufsuche.feld({
-    eingabe: el('v-input-' + nr), liste: el('v-dropdown-' + nr), db: sb, max: 8, gewaehlt: () => {}
+    eingabe: el('v-input-' + nr), liste: el('v-dropdown-' + nr), db: sb, max: 8,
+    gewaehlt: b => synonymBestaetigen(b.name),
+    ersatz: berufUeberStellenanzeigen
   }));
 }
 

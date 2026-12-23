@@ -13,7 +13,7 @@
 <!-- Beschreibung für Suchmaschinen -->
 <link rel="canonical" href="https://jobinsides.de/">
 <meta name="robots" content="index,follow">
-<meta name="description" content="Anonyme Erfahrungsberichte von Menschen, die den Beruf machen: Alltag, Gehalt und Anforderungen in über 9.000 Berufen. Andere bewerten Arbeitgeber – wir bewerten die Arbeit. Anonym und ohne Anmeldung.">
+<meta name="description" content="Anonyme Erfahrungsberichte von Menschen, die den Beruf machen: Alltag, Gehalt, Anforderungen. Über 3.500 Berufe und Studiengänge, anonym und ohne Anmeldung.">
 
 <!-- Vorschau beim Teilen (WhatsApp, LinkedIn, Slack …) -->
 <meta property="og:type" content="website">
@@ -21,8 +21,8 @@
 <meta property="og:locale" content="de_DE">
 <meta property="og:url" content="https://jobinsides.de/">
 <meta property="og:title" content="JobInsides – Wir bewerten die Arbeit, nicht den Arbeitgeber">
-<meta property="og:description" content="Anonyme Erfahrungsberichte aus über 9.000 Berufen. Kein Hochglanz, keine Werbung – nur der Job, so wie er ist.">
-<meta property="og:image" content="https://jobinsides.de/og-bild.png">
+<meta property="og:description" content="Anonyme Erfahrungsberichte von Menschen, die den Job machen: Alltag, Gehalt, Belastung. Kein Hochglanz – nur der Job, so wie er ist.">
+<meta property="og:image" content="https://jobinsides.de/og-bild.png?v=2">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:alt" content="JobInsides – Was dich im Job wirklich erwartet.">
 <meta property="og:image:width" content="1200">
@@ -30,11 +30,17 @@
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="JobInsides – Wir bewerten die Arbeit, nicht den Arbeitgeber">
-<meta name="twitter:description" content="Anonyme Erfahrungsberichte aus über 9.000 Berufen. Kein Hochglanz, keine Werbung.">
-<meta name="twitter:image" content="https://jobinsides.de/og-bild.png">
+<meta name="twitter:description" content="Anonyme Erfahrungsberichte von Menschen, die den Job machen: Alltag, Gehalt, Belastung.">
+<meta name="twitter:image" content="https://jobinsides.de/og-bild.png?v=2">
 <link rel="stylesheet" href="/fonts.css">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="/styles.css">
+<!-- Verbindung zur Datenbank schon aufbauen, während die Seite lädt -->
+<link rel="preconnect" href="https://kvqdgcixmdnrarlaskyb.supabase.co" crossorigin>
+<!-- defer: laden nebenher und starten in dieser Reihenfolge, sobald die Seite steht -->
+<script defer src="/datenbank.js"></script>
+<script defer src="/berufsuche.js"></script>
+<script defer src="/einwilligung.js"></script>
+<script defer src="/app.js"></script>
 </head>
 <body>
 
@@ -80,17 +86,17 @@
       <!-- autocomplete="off": iOS liest "Beruf" als Berufsbezeichnung aus der
            Kontaktkarte und bietet an, das Feld damit auszufüllen. Die übrigen
            Attribute verhindern Großschreibung und Autokorrektur im Suchfeld. -->
-      <input class="search-input" type="text" placeholder="Beruf suchen, z.B. Elektriker, Pflegefachkraft…"
-        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
-        oninput="handleSearch(this.value)" onblur="closeSearch()">
-      <button class="search-btn">Suchen</button>
+      <input class="search-input" id="suche-start" type="text" placeholder="Beruf suchen, z.B. Elektriker, Pflegefachkraft…"
+        aria-label="Beruf suchen"
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <button class="search-btn" type="button" onmousedown="event.preventDefault()" onclick="sucheAbschicken()">Suchen</button>
       <div class="search-dropdown" id="search-dropdown"></div>
     </div>
 
     <div class="hero-beleg">
-      <span><strong id="stat-berufe">–</strong> Berufe</span>
+      <span><strong>Über 3.500</strong> Berufe und Studiengänge</span>
       <span class="hero-beleg-trenner"></span>
-      <span>Bewertet von Menschen, die sie ausüben</span>
+      <span>Hier berichten Menschen, die sie ausüben</span>
     </div>
   </section>
 
@@ -104,8 +110,8 @@
         <p>Was andere sich vorgestellt haben – und was davon übrig blieb. Genau diese Lücke beschreiben die Berichte hier.</p>
       </div>
       <div class="findest-karte">
-        <div class="findest-titel">Gehälter, die stimmen</div>
-        <p>Keine Spanne aus der Anzeige. Was Leute in dem Job am Monatsende wirklich bekommen, von ihnen selbst eingetragen.</p>
+        <div class="findest-titel">Gehälter aus erster Hand</div>
+        <p>Keine Spanne aus der Anzeige. Was Leute in dem Job wirklich verdienen, von ihnen selbst eingetragen.</p>
       </div>
       <div class="findest-karte">
         <div class="findest-titel">Was du wirklich den ganzen Tag machst</div>
@@ -138,14 +144,14 @@
         <span class="ablauf-nr">1</span>
         <div>
           <div class="ablauf-titel">Beruf suchen</div>
-          <p>Über 9.000 Berufe, von der Ausbildung bis zum Studium. Tipp einfach ein, wie du den Job nennst – die Suche versteht auch Umgangssprache.</p>
+          <p>Über 3.500 Berufe und Studiengänge. Tipp einfach ein, wie du den Job nennst – die Suche versteht auch Umgangssprache.</p>
         </div>
       </div>
       <div class="ablauf-schritt">
         <span class="ablauf-nr">2</span>
         <div>
           <div class="ablauf-titel">Nachlesen, wie es ist</div>
-          <p>Erfahrungsberichte, Gehälter, Anforderungen, Diskussionen. Alles von Angestellten, die den Beruf selbst ausüben oder ausgeübt haben.</p>
+          <p>Erfahrungsberichte, Gehälter, Anforderungen, Diskussionen. Geschrieben von Menschen, die den Beruf ausüben oder ausgeübt haben.</p>
         </div>
       </div>
       <div class="ablauf-schritt">
@@ -169,7 +175,7 @@
   <section class="aufruf">
     <div class="aufruf-box">
       <h2 class="aufruf-titel">Du machst den Job?<br>Dann weiß niemand besser, wie er ist.</h2>
-      <p class="aufruf-text">Fünf Minuten, anonym, ohne Anmeldung. Irgendwo sitzt gerade jemand, der überlegt, ob er deinen Beruf lernen soll. Du kannst ihm die Antwort geben, die du damals gern gehabt hättest.</p>
+      <p class="aufruf-text">Drei Minuten, anonym, ohne Anmeldung. Irgendwo sitzt gerade jemand, der überlegt, ob er deinen Beruf lernen soll. Du kannst ihm die Antwort geben, die du damals gern gehabt hättest.</p>
       <button class="btn-submit" style="max-width:340px" onclick="showPage('bewerten')">Beruf bewerten</button>
       <span class="anon-note">Ohne E-Mail, ohne Konto, ohne Namensnennung.</span>
     </div>
@@ -259,7 +265,7 @@
           </p>
           <ul class="eb-liste">
             <li>Du brauchst keinen Account und nennst keinen Arbeitgeber.</li>
-            <li>Fünf Minuten reichen – Pflichtfelder sind nur die drei Bewertungsfragen.</li>
+            <li>Drei Minuten reichen – Pflicht sind nur drei kurze Fragen.</li>
             <li>Jemand, der gerade über diesen Beruf nachdenkt, liest sie als Erstes.</li>
           </ul>
           <button class="btn-submit" onclick="showPage('bewerten')">Erste Bewertung schreiben</button>
@@ -291,6 +297,7 @@
           <a onclick="showPage('bewerten')">Bewertung schreiben</a>
         </div>
         <div id="bewertungen-liste"></div>
+        <p class="bew-hinweis">Alle Berichte sind anonym. Ob jemand den Beruf wirklich ausübt, können wir nicht prüfen. Kommt dir etwas falsch vor, melde es über ⚑ am Beitrag.</p>
       </div>
 
       <!-- TAB: Gehalt -->
@@ -454,8 +461,10 @@
       </div>
       <div class="form-group" style="position:relative;margin-bottom:.9rem">
         <input id="f-beruf" class="form-input" type="text" placeholder="Beruf eingeben, z.B. Pflegefachkraft"
-          oninput="handleFormBerufSearch(this.value);fortschrittAktualisieren()" onblur="setTimeout(()=>closeFormBerufDropdown(),180)" autocomplete="off">
+          aria-label="Welchen Beruf bewertest du?" aria-describedby="f-beruf-hinweis"
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
         <div class="search-dropdown" id="f-beruf-dropdown" style="border-radius:14px"></div>
+        <p class="form-fehlt" id="f-beruf-hinweis" role="status"></p>
       </div>
       <!-- Honeypot: unsichtbar für Menschen, Bots füllen es aus -->
       <input type="text" id="hp-website" name="website" tabindex="-1" autocomplete="off"
@@ -464,6 +473,7 @@
         <div class="form-group">
           <label class="form-label" for="f-jahre">Berufsjahre</label>
           <select id="f-jahre" class="form-select">
+            <option value="">Bitte wählen</option>
             <option>Unter 1 Jahr</option>
             <option>1–3 Jahre</option>
             <option>3–5 Jahre</option>
@@ -548,62 +558,62 @@
       <div class="skill-gruppe">
         <div class="skill-gruppe-titel">Persönlich</div>
         <div class="skill-select" id="f-skills">
-          <div class="skill-opt" onclick="skillWaehlen(this)">Stressresistenz</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Geduld</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Eigeninitiative</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Selbstorganisation</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Lernbereitschaft</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Durchsetzungsvermögen</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Flexibilität</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Sorgfalt</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Entscheidungsfreude</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Frustrationstoleranz</div>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Stressresistenz</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Geduld</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Eigeninitiative</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Selbstorganisation</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Lernbereitschaft</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Durchsetzungsvermögen</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Flexibilität</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Sorgfalt</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Entscheidungsfreude</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Frustrationstoleranz</button>
         </div>
       </div>
 
       <div class="skill-gruppe">
         <div class="skill-gruppe-titel">Mit Menschen</div>
         <div class="skill-select">
-          <div class="skill-opt" onclick="skillWaehlen(this)">Teamarbeit</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Kommunikation</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Kundenumgang</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Konfliktfähigkeit</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Empathie</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Verhandlungsgeschick</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Führung</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Beratung</div>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Teamarbeit</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Kommunikation</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Kundenumgang</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Konfliktfähigkeit</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Empathie</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Verhandlungsgeschick</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Führung</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Beratung</button>
         </div>
       </div>
 
       <div class="skill-gruppe">
         <div class="skill-gruppe-titel">Fachlich</div>
         <div class="skill-select">
-          <div class="skill-opt" onclick="skillWaehlen(this)">Technisches Verständnis</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Handwerkliches Geschick</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Problemlösung</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Analytisches Denken</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Zahlenverständnis</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Rechtskenntnisse</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">IT-Kenntnisse</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Fremdsprachen</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Dokumentation</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Planung & Koordination</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Kreativität</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Verkaufstalent</div>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Technisches Verständnis</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Handwerkliches Geschick</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Problemlösung</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Analytisches Denken</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Zahlenverständnis</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Rechtskenntnisse</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">IT-Kenntnisse</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Fremdsprachen</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Dokumentation</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Planung & Koordination</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Kreativität</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Verkaufstalent</button>
         </div>
       </div>
 
       <div class="skill-gruppe">
         <div class="skill-gruppe-titel">Rahmenbedingungen</div>
         <div class="skill-select">
-          <div class="skill-opt" onclick="skillWaehlen(this)">Körperliche Ausdauer</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Schichtdienst</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Überstunden</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Reisebereitschaft</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Zeitdruck</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Verantwortung</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Alleinarbeit</div>
-          <div class="skill-opt" onclick="skillWaehlen(this)">Bildschirmarbeit</div>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Körperliche Ausdauer</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Schichtdienst</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Überstunden</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Reisebereitschaft</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Zeitdruck</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Verantwortung</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Alleinarbeit</button>
+          <button type="button" class="skill-opt" aria-pressed="false" onclick="skillWaehlen(this)">Bildschirmarbeit</button>
         </div>
       </div>
       <div class="skill-zaehler" id="skill-zaehler"></div>
@@ -612,8 +622,9 @@
         <div class="form-group">
           <label class="form-label" for="f-gehalt">Monatsbrutto im Durchschnitt <span class="optional">optional</span></label>
           <div class="gehalt-eingabe">
-            <input id="f-gehalt" class="form-input" type="number" inputmode="numeric" placeholder="3200"
-              min="0" max="100000" autocomplete="off" oninput="gehaltVorschau()">
+            <!-- Textfeld, kein Zahlenfeld: Das macht aus „3.500“ eine 3 -->
+            <input id="f-gehalt" class="form-input" type="text" inputmode="numeric" placeholder="3.200"
+              maxlength="14" autocomplete="off" oninput="gehaltVorschau()" onblur="gehaltFormatieren()">
             <span>€</span>
           </div>
           <p class="form-hinweis">Was im Schnitt auf dem Lohnzettel steht, mit regelmäßigen Zulagen – aber ohne Einmalzahlungen.</p>
@@ -661,10 +672,10 @@
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Würdest du diesen Beruf weiterempfehlen?</label>
-        <div class="toggle-group" id="f-empfehlung">
-          <div class="toggle-opt yes" onclick="selectToggle(this,'rec')">Ja, empfehle ich</div>
-          <div class="toggle-opt no" onclick="selectToggle(this,'rec')">Eher nicht</div>
+        <label class="form-label">Würdest du diesen Beruf weiterempfehlen? <span class="pflicht">Pflicht</span></label>
+        <div class="toggle-group" id="f-empfehlung" role="group" aria-label="Würdest du diesen Beruf weiterempfehlen?">
+          <button type="button" class="toggle-opt yes" aria-pressed="false" onclick="selectToggle(this,'rec')">Ja, empfehle ich</button>
+          <button type="button" class="toggle-opt no" aria-pressed="false" onclick="selectToggle(this,'rec')">Eher nicht</button>
         </div>
       </div>
       <div class="form-group" style="margin-bottom:0">
@@ -674,8 +685,8 @@
     </section>
 
     <div class="submit-row">
-      <button class="btn-submit" onclick="submitBewertung()">Bewertung anonym abschicken</button>
-      <span class="anon-note">Ohne E-Mail, ohne Konto, ohne Rückverfolgung.</span>
+      <button class="btn-submit" id="f-absenden" type="button" onclick="submitBewertung()">Bewertung anonym abschicken</button>
+      <span class="anon-note">Ohne E-Mail, ohne Konto, ohne Namensnennung.</span>
     </div>
   </div>
 </div>
@@ -689,16 +700,14 @@
     <div style="display:flex;gap:1rem;margin-bottom:2rem;flex-wrap:wrap;align-items:flex-start">
       <div style="position:relative;flex:1 1 220px;max-width:280px">
         <input id="v-input-1" class="search-input" style="max-width:none" type="text"
-          placeholder="Erster Beruf" autocomplete="off"
-          oninput="handleVergleichSearch(1, this.value)"
-          onblur="setTimeout(()=>closeVergleichDropdown(1),180)">
+          placeholder="Erster Beruf" aria-label="Erster Beruf"
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
         <div class="search-dropdown" id="v-dropdown-1" style="border-radius:14px"></div>
       </div>
       <div style="position:relative;flex:1 1 220px;max-width:280px">
         <input id="v-input-2" class="search-input" style="max-width:none" type="text"
-          placeholder="Zweiter Beruf" autocomplete="off"
-          oninput="handleVergleichSearch(2, this.value)"
-          onblur="setTimeout(()=>closeVergleichDropdown(2),180)">
+          placeholder="Zweiter Beruf" aria-label="Zweiter Beruf"
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
         <div class="search-dropdown" id="v-dropdown-2" style="border-radius:14px"></div>
       </div>
       <button class="search-btn" style="position:static;transform:none" onclick="vergleicheBerufe()">Vergleichen</button>
@@ -738,13 +747,16 @@
       <div class="ag-problem-titel">Das Problem kennen Sie</div>
       <p>
         Ein neuer Mitarbeiter springt nach drei Monaten ab. Ein Azubi bricht im ersten Jahr ab.
-        In den Austrittsgesprächen fällt fast immer derselbe Satz: <em>„Ich hatte mir das anders vorgestellt.“</em>
+        In den Austrittsgesprächen fällt oft derselbe Satz: <em>„Ich hatte mir das anders vorgestellt.“</em>
       </p>
       <p>
-        Eine Fehlbesetzung kostet je nach Position zwischen einem halben und anderthalb Jahresgehältern –
-        Suche, Einarbeitung, entgangene Leistung, und dann wieder von vorn. In manchen Branchen bricht
-        jeder dritte Azubi ab, in der Gastronomie noch deutlich mehr. Der häufigste Grund ist nicht
-        das Geld und nicht der Chef, sondern eine falsche Vorstellung vom Beruf.
+        Eine Fehlbesetzung kostet schnell mehrere Monatsgehälter – Suche, Einarbeitung, entgangene
+        Leistung, und dann wieder von vorn. Fast jeder dritte Ausbildungsvertrag wird vorzeitig gelöst,
+        im Friseurhandwerk und in der Sicherheitsbranche fast jeder zweite. Ein wichtiger Grund, für
+        Betriebe wie für Azubis: Der Beruf war vorher nicht klar genug.
+      </p>
+      <p class="ag-quelle">
+        Zahlen für 2024, Quelle: <a href="https://www.kofa.de/media/Publikationen/KOFA_Kompakt/KOFA_Kompakt_2-2026_Vertragsloesungen_und_Engpaesse.pdf" target="_blank" rel="noopener" class="ag-link">KOFA Kompakt 2/2026</a>, Institut der deutschen Wirtschaft.
       </p>
     </div>
 
@@ -755,7 +767,7 @@
       </div>
       <div class="ag-vorteil">
         <div class="ag-vorteil-titel">Geringeres Abbruchrisiko</div>
-        <p>Realistische Erwartungen sind der beste Schutz vor Kündigungen in der Probezeit und vor abgebrochenen Ausbildungen.</p>
+        <p>Wer mit realistischen Erwartungen anfängt, kündigt seltener in der Probezeit und bricht seltener die Ausbildung ab.</p>
       </div>
       <div class="ag-vorteil">
         <div class="ag-vorteil-titel">Sichtbar im richtigen Moment</div>
@@ -1173,9 +1185,10 @@
         Dritte übertragen.
       </p>
       <p>
-        <strong>jsDelivr (Volentio JSD Ltd.)</strong> – Über dieses Auslieferungsnetz wird eine
-        Programmbibliothek geladen, die für den Betrieb der Seite benötigt wird. Auch hierbei
-        wird deine IP-Adresse an den Anbieter übertragen (Art. 6 Abs. 1 lit. f DSGVO).
+        <strong>jsDelivr (Volentio JSD Ltd.)</strong> – Nur im Arbeitgeberbereich: Über dieses
+        Auslieferungsnetz wird dort die Programmbibliothek für die Anmeldung geladen. Dabei wird
+        deine IP-Adresse an den Anbieter übertragen (Art. 6 Abs. 1 lit. f DSGVO). Auf allen
+        anderen Seiten von JobInsides wird nichts von dort geladen.
       </p>
       <p data-turnstile-hinweis hidden>
         <strong>Cloudflare Turnstile (Cloudflare, Inc., USA)</strong> – Schutz vor automatisch
@@ -1198,10 +1211,12 @@
         Dann lädt dein Browser ein Skript des jeweiligen Anbieters, legt eine Kennung in einem
         Cookie auf deinem Gerät ab und übermittelt an den Anbieter: deine IP-Adresse, Angaben
         zu Browser und Gerät, die Adresse der aufgerufenen Seite (zum Beispiel die Seite eines
-        Berufs), den Zeitpunkt und gegebenenfalls die Anzeige, über die du gekommen bist. Als
-        Ereignisse senden wir drei Dinge: dass eine Seite aufgerufen wurde, dass jemand auf
-        „Beruf bewerten“ geklickt hat und dass eine Bewertung abgeschickt wurde. Bist du bei der
-        Plattform angemeldet oder warst es
+        Berufs), den Zeitpunkt und gegebenenfalls die Anzeige, über die du gekommen bist. Die
+        Plattform hängt dafür eine Klick-Kennung an die Adresse, mit der du bei uns ankommst;
+        nach deiner Zustimmung legen wir sie in dem dafür vorgesehenen Cookie ab. Als
+        Ereignisse senden wir drei Dinge: dass eine Seite aufgerufen wurde, dass jemand
+        angefangen hat, das Bewertungsformular auszufüllen, und dass eine Bewertung
+        abgeschickt wurde. Bist du bei der Plattform angemeldet oder warst es
         auf diesem Gerät, kann der Anbieter diese Daten deinem Konto zuordnen und sie auch für
         eigene Zwecke nutzen, etwa um seine Werbung zu verbessern.
       </p>
@@ -1328,9 +1343,19 @@
       </p>
       <p>
         <strong>Technisch erforderlich</strong> und deshalb ohne Einwilligung zulässig
-        (§ 25 Abs. 2 Nr. 2 TDDDG) ist ein Eintrag im Speicher deines Browsers: deine
-        Entscheidung im Cookie-Hinweis, damit wir nicht bei jedem Besuch neu fragen. Er
-        enthält keine Kennung und wird weder an uns noch an Dritte übertragen.
+        (§ 25 Abs. 2 Nr. 2 TDDDG) sind diese Einträge im Speicher deines Browsers:
+      </p>
+      <ul>
+        <li><strong>Deine Entscheidung im Cookie-Hinweis</strong>, damit wir nicht bei jedem
+          Besuch neu fragen. Sie wird weder an uns noch an Dritte übertragen.</li>
+        <li><strong>Dein Kürzel für Diskussionen</strong> (etwa „Elektroniker_472“). Es wird
+          angelegt, sobald du selbst etwas schreiben willst, damit deine Beiträge denselben Namen
+          tragen. Übertragen wird es nur zusammen mit einem Beitrag, den du abschickst.</li>
+        <li><strong>Welche Bewertungen du als „Hilfreich“ markiert hast</strong>, damit jede nur
+          einmal zählt. Auch das bleibt in deinem Browser.</li>
+      </ul>
+      <p>
+        Alle drei kannst du jederzeit über die Einstellungen deines Browsers löschen.
       </p>
       <p>
         Im Arbeitgeberbereich legt dein Browser nach dem Anmelden außerdem eine
@@ -1345,7 +1370,7 @@
     <div class="rt-karte">
       <h3>8. Stand</h3>
       <p>
-        Diese Erklärung wurde zuletzt im November 2026 überarbeitet. Ändert sich etwas an der
+        Diese Erklärung wurde zuletzt im Dezember 2026 überarbeitet. Ändert sich etwas an der
         Verarbeitung, passen wir sie an.
       </p>
     </div>
@@ -1378,7 +1403,5 @@
   <button class="insi-guckt-zu" type="button" onclick="insiGucktSchliessen()" aria-label="Insi ausblenden">×</button>
 </div>
 
-<script src="/einwilligung.js"></script>
-<script src="/app.js"></script>
 </body>
 </html>

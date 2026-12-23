@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#0d1b1a">
 <link rel="stylesheet" href="/fonts.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/berufsuche.js"></script>
 <link rel="stylesheet" href="/tokens.css">
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
@@ -79,7 +80,9 @@
   .dropdown.offen{display:block}
   .dropdown div{padding:.7rem 1rem;cursor:pointer;font-size:.9rem;display:flex;
                 justify-content:space-between;gap:.75rem}
-  .dropdown div:hover{background:var(--bg)}
+  .dropdown div:hover,.dropdown .aktiv{background:var(--bg-soft)}
+  .dropdown .tag{flex-shrink:0;align-self:center;background:var(--bg-soft);color:var(--muted)}
+  .dropdown .such-hinweis{color:var(--muted);cursor:default;font-size:.82rem}
 
   .modal-bg{position:fixed;inset:0;background:rgba(13,27,26,.5);backdrop-filter:blur(4px);
             z-index:200;display:none;align-items:flex-start;justify-content:center;
@@ -133,11 +136,22 @@
           onkeydown="if(event.key==='Enter')registrieren()"></div>
       <button class="btn" style="width:100%" onclick="registrieren()">Konto anlegen</button>
       <p style="font-size:.72rem;color:var(--muted);margin-top:.85rem;line-height:1.5">
-        Mit der Registrierung stimmst du unserer
-        <a href="/#datenschutz" style="color:var(--accent-deep)">Datenschutzerklärung</a> zu.
+        Wie wir deine Daten verarbeiten, steht in der
+        <a href="/datenschutz" style="color:var(--accent-deep)">Datenschutzerklärung</a>.
         Dein Konto wird vor der Freischaltung geprüft.</p>
       <div style="text-align:center;margin-top:1.25rem;font-size:.88rem;color:var(--muted)">
         Schon registriert? <span class="link" onclick="zeigeTab('login')">Anmelden</span></div>
+    </div>
+
+    <!-- Hierher führt der Link aus der Mail „Passwort zurücksetzen“ -->
+    <div id="tab-passwort" style="display:none">
+      <h1 style="font-size:1.5rem">Neues Passwort</h1>
+      <p class="sub" style="margin-bottom:1.5rem;font-size:.9rem">Leg ein neues Passwort für dein Konto fest.</p>
+      <div class="hinweis" id="pw-hinweis"></div>
+      <div class="feld"><label for="neu-pw">Neues Passwort <span style="text-transform:none;font-weight:500">(mind. 8 Zeichen)</span></label>
+        <input type="password" id="neu-pw" autocomplete="new-password"
+          onkeydown="if(event.key==='Enter')neuesPasswort()"></div>
+      <button class="btn" style="width:100%" onclick="neuesPasswort()">Passwort speichern</button>
     </div>
   </div>
 </div>
@@ -183,6 +197,11 @@
   </div>
 </div>
 
+<footer style="text-align:center;padding:1.5rem 5vw 2.5rem;font-size:.82rem">
+  <a href="/impressum" style="color:var(--muted)">Impressum</a> ·
+  <a href="/datenschutz" style="color:var(--muted)">Datenschutz</a>
+</footer>
+
 <!-- ══ STELLENANZEIGE BEARBEITEN ══ -->
 <div class="modal-bg" id="stelle-modal">
   <div class="modal">
@@ -192,7 +211,7 @@
     <div class="feld" style="position:relative">
       <label>Beruf * <span style="text-transform:none;font-weight:500">– bestimmt wo die Anzeige erscheint</span></label>
       <input type="text" id="s-beruf" placeholder="z.B. Kfz-Mechatroniker" autocomplete="off"
-             oninput="sucheBeruf(this.value)" onblur="setTimeout(()=>schliesseBerufDropdown(),180)">
+             enterkeyhint="search">
       <div class="dropdown" id="beruf-dropdown"></div>
     </div>
 
@@ -219,9 +238,9 @@
 
     <div class="reihe">
       <div class="feld"><label>Gehalt von (€/Monat)</label>
-        <input type="number" id="s-gehalt-von" inputmode="numeric" placeholder="optional"></div>
+        <input type="text" id="s-gehalt-von" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="optional"></div>
       <div class="feld"><label>Gehalt bis (€/Monat)</label>
-        <input type="number" id="s-gehalt-bis" inputmode="numeric" placeholder="optional"></div>
+        <input type="text" id="s-gehalt-bis" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="optional"></div>
     </div>
 
     <div class="feld"><label>Bewerbungslink</label>
@@ -239,6 +258,10 @@
 <script>
 const SUPABASE_URL = 'https://kvqdgcixmdnrarlaskyb.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt2cWRnY2l4bWRucmFybGFza3liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU5NzUwMTQsImV4cCI6MjA5MTU1MTAxNH0.ngU8OG7cFC7ZWRrt0ZxlUBDIbtv-cEa-rFJbjZII2wk';
+// Kommt jemand über einen Link aus einer Mail? Muss vor createClient gelesen
+// werden – die Bibliothek räumt die Adresse danach auf.
+const ausMail = new URLSearchParams(location.hash.slice(1));
+let setztPasswort = ausMail.get('type') === 'recovery';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let meineFirma = null;
@@ -251,6 +274,7 @@ function verstecke(id){const el=document.getElementById(id);if(el)el.style.displ
 function zeigeTab(t){
   document.getElementById('tab-login').style.display = t==='login'?'block':'none';
   document.getElementById('tab-registrieren').style.display = t==='registrieren'?'block':'none';
+  document.getElementById('tab-passwort').style.display = t==='passwort'?'block':'none';
 }
 
 // Informiert den Betreiber über etwas Neues (still, blockiert nie).
@@ -329,14 +353,46 @@ async function passwortVergessen(){
     : 'Wir haben dir einen Link zum Zurücksetzen geschickt.', error?'fehler':'ok');
 }
 
+// Zweiter Schritt nach dem Klick auf den Link in der Mail. Fehlte bisher: Der
+// Link meldete zwar an, aber ein neues Passwort ließ sich nirgends eintragen.
+async function neuesPasswort(){
+  const pw = document.getElementById('neu-pw').value;
+  if(pw.length < 8) return zeige('pw-hinweis','Das Passwort muss mindestens 8 Zeichen haben.','fehler');
+  zeige('pw-hinweis','Wird gespeichert…','info');
+  const {error} = await sb.auth.updateUser({password: pw});
+  if(error){
+    const t = /different from the old|same_password/i.test(error.message+' '+(error.code||'')) ? 'Bitte nimm ein anderes Passwort als bisher.'
+            : /session|expired|token/i.test(error.message) ? 'Der Link ist abgelaufen. Fordere über „Passwort vergessen?“ einen neuen an.'
+            : error.message;
+    return zeige('pw-hinweis', t, 'fehler');
+  }
+  document.getElementById('neu-pw').value = '';
+  setztPasswort = false;
+  zeigeTab('login');
+  start();
+}
+
 async function abmelden(){
   await sb.auth.signOut();
   location.reload();
 }
 
 // ════════ START ════════
-async function start(){
+// Nach dem Klick auf einen Link aus einer Mail rufen gleich zwei Stellen
+// start() auf. Ohne diese Sperre legten beide eine Firma an.
+let startLaeuft = null;
+function start(){
+  return startLaeuft ??= startIntern().finally(()=>{ startLaeuft = null });
+}
+
+async function startIntern(){
   const {data:{session}} = await sb.auth.getSession();
+  if(session && setztPasswort){
+    zeigeTab('passwort');
+    document.getElementById('seite-auth').style.display='block';
+    document.getElementById('seite-dash').style.display='none';
+    return;
+  }
   if(!session){
     document.getElementById('seite-auth').style.display='block';
     document.getElementById('seite-dash').style.display='none';
@@ -450,12 +506,14 @@ async function oeffneStelle(id){
   ['s-beruf','s-titel','s-beschreibung','s-plz','s-ort','s-eintritt',
    's-gehalt-von','s-gehalt-bis','s-url','s-email'].forEach(f=>setz(f,''));
   document.getElementById('s-art').value = 'Vollzeit';
+  gewaehlterBeruf = null;
 
   if(id){
     const {data} = await sb.from('stellenanzeigen').select('*').eq('id',id).single();
     if(data){
       bearbeiteStelle = data;
       setz('s-beruf',data.beruf_name); setz('s-titel',data.titel);
+      berufFeld.setzen(data.beruf_name);
       setz('s-beschreibung',data.beschreibung); setz('s-plz',data.plz);
       setz('s-ort',data.ort); setz('s-eintritt',data.eintritt_ab);
       setz('s-gehalt-von',data.gehalt_von); setz('s-gehalt-bis',data.gehalt_bis);
@@ -478,13 +536,19 @@ function schliesseStelle(){
 }
 
 async function speichereStelle(){
-  const beruf = document.getElementById('s-beruf').value.trim();
+  const melden = text => {
+    zeige('stelle-hinweis', text, 'fehler');
+    document.getElementById('stelle-hinweis').scrollIntoView({behavior:'smooth', block:'center'});
+  };
+  const beruf = await berufFestlegen();
   const titel = document.getElementById('s-titel').value.trim();
-  if(!beruf) return zeige('stelle-hinweis','Bitte wähle einen Beruf – dadurch weiß die Anzeige wo sie erscheint.','fehler');
-  if(!titel) return zeige('stelle-hinweis','Bitte gib einen Titel für die Anzeige an.','fehler');
+  if(!beruf) return melden('Bitte wähle den Beruf aus der Liste – auf dessen Seite erscheint die Anzeige.');
+  if(!titel) return melden('Bitte gib einen Titel für die Anzeige an.');
 
   const wert = id => document.getElementById(id).value.trim() || null;
-  const zahl = id => { const v = parseInt(document.getElementById(id).value); return isNaN(v)?null:v };
+  // „3.500“ und „3500,00“ sind beide 3500
+  const zahl = id => parseInt(document.getElementById(id).value.replace(/[^\d.,]/g,'')
+    .replace(/[.,]+$/,'').replace(/[.,]\d{1,2}$/,'').replace(/[.,]/g,''), 10) || null;
 
   const daten = {
     firma_id: meineFirma.id,
@@ -511,7 +575,7 @@ async function speichereStelle(){
     ({error} = await sb.from('stellenanzeigen').insert([daten]));
   }
 
-  if(error) return zeige('stelle-hinweis','Fehler: '+error.message,'fehler');
+  if(error) return melden('Das hat nicht geklappt: '+error.message);
 
   // Betreiber über die zu prüfende Anzeige informieren
   melde('stelle', {...daten, firma_name: meineFirma.name});
@@ -532,43 +596,41 @@ async function loescheStelle(id){
 }
 
 // ════════ BERUFSSUCHE ════════
-let berufTimer = null;
-function sucheBeruf(wert){
-  clearTimeout(berufTimer);
-  const dd = document.getElementById('beruf-dropdown');
-  const q = (wert||'').trim();
-  if(q.length < 2){ dd.classList.remove('offen'); return; }
+// Dieselbe Suche wie auf der Startseite (berufsuche.js). Angenommen wird nur
+// ein Beruf aus der Liste: Die Anzeige erscheint auf der Seite dieses Berufs –
+// bei frei getipptem Text erschien sie bisher nirgends.
+let gewaehlterBeruf = null;
+const berufFeld = berufsuche.feld({
+  eingabe: document.getElementById('s-beruf'),
+  liste: document.getElementById('beruf-dropdown'),
+  db: sb, max: 8, klasse: 'offen',
+  gewaehlt: b => { gewaehlterBeruf = b.name; },
+  nichts: 'Dazu finden wir keinen Beruf. Versuch es mit einem allgemeineren Begriff.'
+});
+document.getElementById('s-beruf').addEventListener('input', () => { gewaehlterBeruf = null; });
 
-  berufTimer = setTimeout(async ()=>{
-    const [praefix,enthalten] = await Promise.all([
-      sb.from('berufe').select('name,berufsgruppe').ilike('name_lower',`${q.toLowerCase()}%`).limit(10),
-      sb.from('berufe').select('name,berufsgruppe').ilike('name_lower',`%${q.toLowerCase()}%`).limit(20)
-    ]);
-    const gesehen = new Set();
-    const treffer = [...(praefix.data||[]),...(enthalten.data||[])]
-      .filter(b=>{ if(gesehen.has(b.name)) return false; gesehen.add(b.name); return true; })
-      .slice(0,8);
-
-    dd.innerHTML = treffer.length
-      ? treffer.map(b=>`<div onmousedown="waehleBeruf(${JSON.stringify(b.name).replace(/"/g,'&quot;')})">
-          <span>${esc(b.name)}</span><span style="font-size:.72rem;color:var(--muted)">${esc(b.berufsgruppe)}</span>
-        </div>`).join('')
-      : '<div style="color:var(--muted)">Kein Treffer – du kannst den Beruf auch frei eintragen</div>';
-    dd.classList.add('offen');
-  }, 250);
-}
-function waehleBeruf(name){
-  document.getElementById('s-beruf').value = name;
-  schliesseBerufDropdown();
-}
-function schliesseBerufDropdown(){
-  document.getElementById('beruf-dropdown').classList.remove('offen');
+async function berufFestlegen(){
+  if(gewaehlterBeruf) return gewaehlterBeruf;
+  let b = null;
+  try { b = await berufFeld.aufloesen(); } catch { /* keine Verbindung */ }
+  if(b){
+    gewaehlterBeruf = b.name;
+    document.getElementById('s-beruf').value = b.name;
+    berufFeld.setzen(b.name);
+  }
+  return gewaehlterBeruf;
 }
 
 // ════════ INIT ════════
 sb.auth.onAuthStateChange((event)=>{
+  if(event === 'PASSWORD_RECOVERY'){ setztPasswort = true; start(); }
   if(event === 'SIGNED_IN' || event === 'SIGNED_OUT') start();
 });
+if(ausMail.get('error_code') || ausMail.get('error')){
+  setztPasswort = false;
+  zeige('login-hinweis','Der Link aus der Mail ist abgelaufen oder wurde schon benutzt. Fordere über „Passwort vergessen?“ einen neuen an oder melde dich an.','fehler');
+  history.replaceState(null,'',location.pathname);
+}
 start();
 </script>
 </body>

@@ -8,8 +8,8 @@
 //
 //  1. Ohne „Akzeptieren“ wird kein Pixel geladen. Nichts, nicht einmal
 //     das Skript von Meta oder TikTok.
-//  2. Gemessen werden drei Dinge: Seitenaufruf, Klick auf „Beruf
-//     bewerten“ und abgeschickte Bewertung. Inhalte, Gehälter und andere
+//  2. Gemessen werden drei Dinge: Seitenaufruf, angefangene Bewertung und
+//     abgeschickte Bewertung. Inhalte, Gehälter und andere
 //     Formulareingaben gehen nie als Ereignisdaten an die Plattformen.
 //
 // Solange unten keine ID eingetragen ist, passiert gar nichts: kein
@@ -26,8 +26,8 @@ const WERBE_IDS = {
 // Ereignisnamen. „Lead“ (Meta) und „SubmitForm“ (TikTok) sind
 // Standard-Ereignisse und lassen sich direkt als Kampagnenziel wählen –
 // darauf optimieren, sobald genug Bewertungen reinkommen. Bis dahin liefert
-// der Klick auf „Beruf bewerten“ mehr Signal (bei Meta als eigene
-// Conversion „BewertungGestartet“ anlegen).
+// „BewertungGestartet“ mehr Signal: Jemand hat angefangen, das Formular
+// auszufüllen (bei Meta als eigene Conversion anlegen).
 const EREIGNISSE = {
   gestartet:   { meta: 'BewertungGestartet', tiktok: 'ClickButton' },
   abgeschickt: { meta: 'Lead',               tiktok: 'SubmitForm' }
@@ -36,7 +36,7 @@ const EREIGNISSE = {
 // Speicherort der Entscheidung. Das Speichern der Entscheidung selbst
 // ist technisch erforderlich und braucht keine Einwilligung.
 const EW_SCHLUESSEL = 'jobinsides-einwilligung';
-const EW_VERSION = 1;            // erhöhen, wenn sich Text oder Zweck ändern → erneut fragen.
+const EW_VERSION = 2;            // erhöhen, wenn sich Text oder Zweck ändern → erneut fragen.
                                  // Neue Dienste (z. B. TikTok-ID eingetragen) erkennt die Seite selbst.
 const EW_GUELTIG_TAGE = 365;     // nach einem Jahr erneut fragen
 
@@ -52,6 +52,24 @@ window.werbung = (() => {
 
   let geladen = false;
   let zuletztGesehen = null;
+  // Ereignisse aus der Zeit, in der der Hinweis noch offen ist. Bleiben im
+  // Arbeitsspeicher: bei „Akzeptieren“ werden sie nachgemeldet, bei
+  // „Ablehnen“ verworfen.
+  let wartend = [];
+
+  // Klick-Kennung der Anzeige. Meta und TikTok hängen sie an die Adresse, und
+  // app.js räumt die Adresse beim Start auf – lange bevor jemand zustimmt.
+  // Deshalb hier sofort merken, ebenfalls nur im Arbeitsspeicher. Ohne sie
+  // weiß die Plattform nicht, welche Anzeige eine Bewertung gebracht hat.
+  const ankunft = new URLSearchParams(location.search);
+  const klick = { zeit: Date.now(), meta: ankunft.get('fbclid'), tiktok: ankunft.get('ttclid') };
+
+  // Legt die Kennung dort ab, wo die Pixel sie suchen (nur nach Zustimmung)
+  function klickKennungAblegen(name, wert, tage) {
+    if (!wert || !/^[\w.-]{1,500}$/.test(wert)) return;
+    const domain = /(^|\.)jobinsides\.de$/.test(location.hostname) ? '; domain=.jobinsides.de' : '';
+    document.cookie = `${name}=${wert}; max-age=${tage * 86400}; path=/${domain}; SameSite=Lax; Secure`;
+  }
 
   // ── Entscheidung lesen und speichern ───────────────────────
   function lesen() {
@@ -113,8 +131,15 @@ window.werbung = (() => {
   function laden() {
     if (geladen) return;
     geladen = true;
-    if (WERBE_IDS.meta) metaLaden(WERBE_IDS.meta);
-    if (WERBE_IDS.tiktok) tiktokLaden(WERBE_IDS.tiktok);
+    if (WERBE_IDS.meta) {
+      // Schreibweise von Meta: fb.1.<Zeit des Klicks>.<fbclid>
+      klickKennungAblegen('_fbc', klick.meta && `fb.1.${klick.zeit}.${klick.meta}`, 90);
+      metaLaden(WERBE_IDS.meta);
+    }
+    if (WERBE_IDS.tiktok) {
+      klickKennungAblegen('ttclid', klick.tiktok, 90);
+      tiktokLaden(WERBE_IDS.tiktok);
+    }
   }
 
   // ── Seitenaufrufe ──────────────────────────────────────────
@@ -145,7 +170,10 @@ window.werbung = (() => {
   // Nur der Ereignisname geht raus – keine Berufe, Inhalte oder Eingaben.
   const STANDARD_META = ['Lead', 'SubmitApplication', 'CompleteRegistration', 'Contact', 'ViewContent'];
   function melden(ereignis) {
-    if (!eingewilligt()) return;
+    if (!eingewilligt()) {
+      if (konfiguriert && lesen() === null && wartend.length < 10) wartend.push(ereignis);
+      return;
+    }
     laden();
     try {
       if (window.fbq && WERBE_IDS.meta) {
@@ -154,7 +182,7 @@ window.werbung = (() => {
       if (window.ttq && WERBE_IDS.tiktok) window.ttq.track(ereignis.tiktok);
     } catch {}
   }
-  // Klick auf „Beruf bewerten“
+  // Jemand füllt das Bewertungsformular aus
   const bewertungGestartet = () => melden(EREIGNISSE.gestartet);
   // Bewertung erfolgreich gespeichert
   const bewertungAbgeschickt = () => melden(EREIGNISSE.abgeschickt);
@@ -174,7 +202,7 @@ window.werbung = (() => {
       <p class="ew-text">
         Mit deiner Zustimmung setzen wir Cookies von ${liste} ein. So sehen wir, ob unsere
         Anzeigen dort Leute zu uns bringen. ${mehrere ? 'Die Anbieter erfahren' : 'Der Anbieter erfährt'}
-        dabei, welche Seiten du hier aufrufst und ob du eine Bewertung abschickst, und
+        dabei, welche Seiten du hier aufrufst und ob du eine Bewertung anfängst oder abschickst, und
         ${mehrere ? 'können' : 'kann'} das mit deinem Konto verknüpfen. Was du schreibst, ${mehrere ? 'bekommen sie' : 'bekommt er'} nicht.
       </p>
       <div class="ew-knoepfe">
@@ -206,10 +234,13 @@ window.werbung = (() => {
 
   function entscheiden(ja) {
     const vorher = eingewilligt();
+    const nachmelden = wartend;
+    wartend = [];
     speichern(ja);
     bannerSchliessen();
     if (ja) {
       seitenwechsel();
+      nachmelden.forEach(melden);
     } else if (vorher) {
       // Widerruf: Geladene Skripte lassen sich nicht entladen – also
       // Cookies weg und Seite neu laden, dann ist nichts mehr aktiv.
@@ -236,6 +267,11 @@ window.werbung = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
+
+  // Solange jemand tippt, blendet styles.css den Hinweis auf kleinen Displays aus
+  const istTextfeld = el => el && el.matches && el.matches('input:not([type=range]):not([type=checkbox]), textarea');
+  document.addEventListener('focusin', e => document.body.classList.toggle('tippt', !!istTextfeld(e.target)));
+  document.addEventListener('focusout', () => document.body.classList.remove('tippt'));
 
   return { bewertungGestartet, bewertungAbgeschickt, einstellungenOeffnen, konfiguriert };
 })();

@@ -1406,7 +1406,13 @@ function insiGucktAktualisieren() {
   // dort Links wie „Inhalt melden“ oder „Cookie-Einstellungen“.
   const fuss = document.querySelector('footer');
   const fussImBild = fuss && fuss.getBoundingClientRect().top < window.innerHeight;
-  if (window.scrollY > schwelle && !fussImBild) {
+  // Dasselbe, solange der große Knopf zum Bewerten zu sehen ist: Am Handy lag
+  // die Sprechblase sonst genau darauf.
+  const knopfImBild = [...aktiv.querySelectorAll('.btn-submit')].some(k => {
+    const r = k.getBoundingClientRect();
+    return r.height > 0 && r.bottom > 60 && r.top < window.innerHeight;
+  });
+  if (window.scrollY > schwelle && !fussImBild && !knopfImBild) {
     if (el.hidden) {
       el.hidden = false;
       void el.offsetWidth; // Startlage einmal berechnen lassen, damit Insi hochgleitet
@@ -1718,7 +1724,9 @@ function suchfelderEinrichten() {
   el('f-beruf').addEventListener('blur', () => setTimeout(formBerufPruefen, 250));
 
   sucheVergleich = [1, 2].map(nr => berufsuche.feld({
-    eingabe: el('v-input-' + nr), liste: el('v-dropdown-' + nr), db: sb, max: 8, gewaehlt: () => {}
+    eingabe: el('v-input-' + nr), liste: el('v-dropdown-' + nr), db: sb, max: 8,
+    gewaehlt: b => synonymBestaetigen(b.name),
+    ersatz: berufUeberStellenanzeigen
   }));
 }
 

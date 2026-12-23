@@ -43,6 +43,12 @@ body:has(#page-home.active) .nav-lupe { display: none; }
 
 /* Lupe und Menüknopf gibt es nur auf dem Handy (siehe Media Query unten) */
 .nav-lupe, .nav-menue { display: none; }
+/* Tablet hochkant: Dort stießen Logo, Links und Knopf aneinander */
+@media (min-width: 769px) and (max-width: 940px) {
+  nav { padding: 0 4vw; }
+  .nav-links { gap: 1.2rem; }
+  .nav-links a { font-size: .86rem; }
+}
 .nav-cta {
   background: var(--ink); color: #fff;
   border: none; padding: .6rem 1.3rem;
@@ -587,7 +593,14 @@ h1 em { color: var(--accent); font-style: normal; }
   background: linear-gradient(90deg, var(--accent), var(--accent-deep));
   transition: width 1s ease;
 }
-.rbar-val { width: 36px; text-align: right; font-weight: 700; font-size: .82rem; }
+.rbar-val { min-width: 46px; text-align: right; white-space: nowrap; font-weight: 700; font-size: .82rem; }
+/* Tablet hochkant: Die linke Spalte war so schmal, dass von den Balken nur ein
+   Punkt übrig blieb */
+@media (min-width: 769px) and (max-width: 940px) {
+  .beruf-header, .tabs { padding-left: 4vw; padding-right: 4vw; }
+  .beruf-body { grid-template-columns: 1fr 280px; gap: 1.75rem; padding: 2.5rem 4vw; }
+  .rbar-label { width: 150px; }
+}
 
 /* Review cards */
 .review-card {
@@ -610,7 +623,7 @@ h1 em { color: var(--accent); font-style: normal; }
   padding: .3rem .8rem; font-size: .76rem; color: var(--accent-deep); font-weight: 600;
 }
 .rc-footer {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex; justify-content: space-between; align-items: center; gap: .75rem;
   padding-top: .9rem; border-top: 1px solid var(--border);
   font-size: .8rem; color: var(--muted);
 }
@@ -618,7 +631,7 @@ h1 em { color: var(--accent); font-style: normal; }
   display: flex; align-items: center; gap: .4rem;
   cursor: pointer; transition: color .2s; background: none; border: none;
   font-family: 'Plus Jakarta Sans', sans-serif; font-size: .8rem; color: var(--muted);
-  padding: 0; font-weight: 500;
+  padding: 0; font-weight: 500; white-space: nowrap; flex-shrink: 0;
 }
 .rc-helpful:hover { color: var(--accent-deep); }
 .rc-flag { cursor: pointer; }
@@ -1011,6 +1024,17 @@ h1 em { color: var(--accent); font-style: normal; }
   font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800;
   font-size: 2.4rem; margin-bottom: 2rem; letter-spacing: -0.03em;
 }
+.v-felder { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-bottom: .9rem; }
+.v-feld {
+  position: relative; flex: 1 1 220px; max-width: 280px;
+  scroll-margin-top: 100px;   /* sonst rutscht das Feld beim Antippen unter die Navigation */
+}
+.v-feld .search-input { padding-right: 1.4rem; }   /* hier liegt kein Knopf im Feld */
+.v-feld .search-dropdown { border-radius: 14px; }
+/* Schmale Liste: Art des Berufs unter den Namen, sonst bricht er mitten im Wort um */
+.v-feld .search-item { flex-direction: column; align-items: flex-start; gap: .15rem; }
+.v-feld .search-item .tag { background: none; padding: 0; }
+.v-tipp { font-size: .85rem; color: var(--muted); margin-bottom: 2rem; }
 .vergleich-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
 .v-card {
   background: #fff; border: 1px solid var(--border);
@@ -1108,23 +1132,6 @@ h1 em { color: var(--accent); font-style: normal; }
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
-@media (max-width: 560px) {
-  .modal-overlay {
-    align-items: flex-start;
-    padding: .75rem .75rem calc(.75rem + env(safe-area-inset-bottom));
-  }
-  .modal {
-    padding: 1.5rem 1.25rem;
-    border-radius: 20px;
-    max-height: calc(100vh - 1.5rem);
-    max-height: calc(100dvh - 1.5rem);
-  }
-  .modal .modal-icon { font-size: 2rem; margin-bottom: .4rem; }
-  .modal h3 { font-size: 1.25rem; margin-bottom: .35rem; }
-  .modal p { font-size: .88rem; line-height: 1.5; margin-bottom: 1rem; }
-  .modal .form-input { padding: .7rem .9rem; font-size: 16px; }
-  .modal-btn { padding: .75rem 1.6rem; font-size: .95rem; }
-}
 @keyframes popIn {
   from { opacity: 0; transform: scale(.9) translateY(10px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
@@ -1143,6 +1150,25 @@ h1 em { color: var(--accent); font-style: normal; }
 }
 .modal-btn:hover { background: var(--accent-deep); }
 
+/* Muss nach den Grundregeln stehen, sonst gewinnen die */
+@media (max-width: 560px) {
+  .modal-overlay {
+    align-items: flex-start;
+    padding: .75rem .75rem calc(.75rem + env(safe-area-inset-bottom));
+  }
+  .modal {
+    padding: 1.5rem 1.25rem;
+    border-radius: 20px;
+    max-height: calc(100vh - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+  .modal .modal-icon { font-size: 2rem; margin-bottom: .4rem; }
+  .modal h3 { font-size: 1.25rem; margin-bottom: .35rem; }
+  .modal p { font-size: .88rem; line-height: 1.5; margin-bottom: 1rem; }
+  .modal .form-input { padding: .7rem .9rem; font-size: 16px; }
+  .modal-btn { padding: .75rem 1.6rem; font-size: .95rem; }
+}
+
 /* Werbebanner */
 .ad-banner {
   background: linear-gradient(135deg, #0d1b1a, #14322e);
@@ -1160,7 +1186,7 @@ h1 em { color: var(--accent); font-style: normal; }
 .ad-banner-btn {
   background: var(--accent); color: #fff;
   border: none; padding: .5rem 1.1rem;
-  border-radius: 99px; font-weight: 700;
+  border-radius: 99px; font-family: inherit; font-weight: 700;
   font-size: .78rem; cursor: pointer; transition: background .2s;
 }
 .ad-banner-btn:hover { background: var(--accent-deep); }
@@ -1223,6 +1249,7 @@ h1 em { color: var(--accent); font-style: normal; }
   .beruf-sidebar { display: flex; }
   .form-row { grid-template-columns: 1fr; gap: 0; }
   .vergleich-grid { grid-template-columns: 1fr; }
+  .v-feld { flex-basis: 100%; max-width: none; }
   .stats-bar { gap: 2rem; margin-top: 3rem; }
   nav { height: 60px; padding: 0 5vw; gap: .5rem; }
   /* Logo links, der Rest als Gruppe rechts. Ohne das verteilt
@@ -1278,7 +1305,8 @@ h1 em { color: var(--accent); font-style: normal; }
   /* Dunkle Fläche hinter dem offenen Menü, Tippen darauf schließt es */
   .nav-schatten {
     position: fixed; inset: 60px 0 0; background: rgba(13,27,26,.35);
-    z-index: 98; border: none; width: 100%; padding: 0;
+    z-index: 150;   /* über Reitern und Fortschritt, unter der Navigation */
+    border: none; width: 100%; padding: 0;
   }
   .nav-cta { padding: .6rem 1.1rem; font-size: .85rem; min-height: 40px; }
 
@@ -1325,12 +1353,16 @@ h1 em { color: var(--accent); font-style: normal; }
     padding: .5rem .9rem .5rem .75rem;
     /* Deckend, damit durchgewischte Tabs nicht durchscheinen */
     background: #e6f8f5;
-    box-shadow: -4px 0 0 4px #fff;
+    box-shadow: 0 0 0 4px #fff, -4px 0 0 4px #fff;
   }
-  .tab-stellen.active { box-shadow: -4px 0 0 4px #fff; }
+  /* Rand rechts neben der Pille: Dort lugte sonst das Ende von „Diskussion“ hervor */
+  .tab-stellen::after {
+    content: ''; position: absolute; left: calc(100% + 1.5px); top: 0; bottom: 0;
+    width: 5vw; background: #fff; pointer-events: none;
+  }
   /* Weicher Verlauf links: zeigt, dass die Leiste weiterläuft */
   .tab-stellen::before {
-    content: ''; position: absolute; right: 100%;
+    content: ''; position: absolute; right: calc(100% + 1.5px);   /* 1,5 px = Rand der Pille */
     /* Nicht über die Leiste hinausragen: Mit top/bottom auf -1rem war der
        Inhalt 7px höher als die Leiste, und genau dadurch ließ sie sich
        auch hoch und runter schieben. Die Leistenhöhe reicht völlig. */
@@ -1374,11 +1406,10 @@ h1 em { color: var(--accent); font-style: normal; }
 
 /* Sehr schmale Geräte */
 @media (max-width: 380px) {
-  /* Logo, "Beruf suchen" und der Knopf füllen die Leiste hier sonst bis
-     auf den letzten Pixel – und solange die Schrift lädt, rendert die
-     Ersatzschrift breiter. Etwas Luft schaffen. */
+  /* Logo, Lupe, Menü und Knopf füllen die Leiste hier sonst bis auf den
+     letzten Pixel – und solange die Schrift lädt, rendert die Ersatzschrift
+     breiter. Etwas Luft schaffen. */
   .nav-cta { padding: .55rem .85rem; font-size: .8rem; }
-  nav .nav-links a.nav-suche { font-size: .78rem; }
   h1 { font-size: 2.1rem; }
   .beruf-header h2 { font-size: 1.6rem; }
   .stern { width: 42px; height: 42px; }

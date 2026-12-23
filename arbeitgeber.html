@@ -265,6 +265,12 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 // werden – die Bibliothek räumt die Adresse danach auf.
 const ausMail = new URLSearchParams(location.hash.slice(1));
 let setztPasswort = ausMail.get('type') === 'recovery';
+// Manche Firmennetze sperren fremde Server. Dann sagen, woran es liegt, statt
+// eine Seite zu zeigen, auf der nichts reagiert.
+if (!window.supabase) {
+  zeige('login-hinweis', 'Die Anmeldung konnte nicht geladen werden. Vielleicht sperrt euer Netzwerk oder ein Werbeblocker cdn.jsdelivr.net. Schreib uns gern an info@jobinsides.de.', 'fehler');
+  throw new Error('Anmeldebibliothek nicht geladen');
+}
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let meineFirma = null;

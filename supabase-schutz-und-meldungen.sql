@@ -296,10 +296,10 @@ select
 
 
 -- ════════════════════════════════════════
--- TEIL 3 – Nachtrag vom 23. Dezember 2026
+-- TEIL 3 – Nachtrag vom 23. Dezember 2026 (EINGESPIELT am 23.12.2026)
 -- ════════════════════════════════════════
 
--- ── Schreibrechte auf der öffentlichen Sicht (EINGESPIELT am 23.12.2026) ──
+-- ── Schreibrechte auf der öffentlichen Sicht ──
 -- Begründung siehe Teil 1, Abschnitt 2.
 revoke all on bewertungen_oeffentlich from anon, authenticated;
 grant select on bewertungen_oeffentlich to anon, authenticated;

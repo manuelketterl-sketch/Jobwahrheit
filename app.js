@@ -426,12 +426,25 @@ async function bewertungPruefen() {
   if (!empfehlung)
     return fehltNoch('Bitte sag noch, ob du den Beruf weiterempfiehlst.', 'schritt-4', 'f-empfehlung');
 
+  // Alles Weitere fragt Stufe 2 nach dem Speichern ab (ergaenzungPruefen)
+  return {
+    beruf_name: formBeruf.name,
+    bewertung_erwartung: formStars.expect,
+    bewertung_gesamt: formStars.overall,
+    weiterempfehlung: empfehlung.classList.contains('yes'),
+    anon_name: generateAnonName(formBeruf.name)
+  };
+}
+
+// Stufe 2: liest die freiwilligen Angaben. Liefert null, wenn beim Gehalt
+// etwas nicht stimmt, und ein leeres Objekt, wenn nichts ausgefüllt ist.
+function ergaenzungPruefen() {
   const gehalt = gehaltLesen();
   if (document.getElementById('f-gehalt').value.trim() && !(gehalt >= GEHALT_MIN && gehalt <= GEHALT_MAX))
     return fehltNoch('Beim Gehalt stimmt etwas nicht. Gemeint ist das Brutto pro Monat, zum Beispiel 3.200.', 'schritt-3', 'f-gehalt');
   if (gehalt > GEHALT_AUFFAELLIG && gehaltBestaetigt !== gehalt) {
     gehaltBestaetigt = gehalt;   // beim zweiten Mal nicht mehr fragen
-    return fehltNoch(`${gehalt.toLocaleString('de-DE')} € im Monat? Wenn das stimmt, schick einfach nochmal ab.`, 'schritt-3', 'f-gehalt', 9000);
+    return fehltNoch(`${gehalt.toLocaleString('de-DE')} € im Monat? Wenn das stimmt, speicher einfach nochmal.`, 'schritt-3', 'f-gehalt', 9000);
   }
 
   const wert = id => document.getElementById(id)?.value?.trim() || null;
@@ -439,22 +452,20 @@ async function bewertungPruefen() {
   // Skills aus allen vier Gruppen einsammeln
   const skills = [...document.querySelectorAll('#page-bewerten .skill-opt.sel')].map(s => s.textContent);
 
-  return {
-    beruf_name: formBeruf.name,
+  const angaben = {
     berufsjahre: wert('f-jahre'),
     region: wert('f-region'),
     was_erwartet: wert('f-erwartet'),
-    bewertung_erwartung: formStars.expect,
     alltag_vs_stelle: wert('f-alltag'),
     skills: skills.length ? skills : null,
     gehalt_brutto: gehalt,
     // Leere Auswahl heißt "keine Angabe" (null), "0" heißt "keine Sonderzahlungen"
     bonus_monatsgehaelter: bonus === null ? null : parseFloat(bonus),
-    bewertung_gesamt: formStars.overall,
-    weiterempfehlung: empfehlung.classList.contains('yes'),
-    freitext: wert('f-freitext'),
-    anon_name: generateAnonName(formBeruf.name)
+    freitext: wert('f-freitext')
   };
+  // Nur ausgefüllte Felder mitschicken
+  Object.keys(angaben).forEach(k => { if (angaben[k] === null || Number.isNaN(angaben[k])) delete angaben[k]; });
+  return angaben;
 }
 
 // Der Beruf der eben abgeschickten Bewertung – dorthin geht es danach
@@ -479,30 +490,83 @@ async function submitBewertung() {
     }
 
     // Abgeschickte Bewertung als Anzeigen-Erfolg melden (nur mit Einwilligung,
-    // nur der Ereignisname, siehe einwilligung.js)
+    // nur der Ereignisname, siehe einwilligung.js). Zählt schon hier, bei der
+    // Kurzbewertung: Die ist gespeichert, egal ob danach noch etwas dazukommt.
     if (window.werbung) werbung.bewertungAbgeschickt();
 
-    // Löschcode einmal zeigen (fehlt, solange die Datenbank-Spalte fehlt)
-    const codeBox = document.getElementById('loeschcode-box');
-    if (codeBox) {
-      document.getElementById('loeschcode-wert').textContent = result.loeschcode || '';
-      codeBox.style.display = result.loeschcode ? 'block' : 'none';
-    }
-
     zuletztBewertet = formBeruf;
-    // Berufsname ins Newsletter-Modal übernehmen
-    document.querySelectorAll('.nl-beruf-name').forEach(el => el.textContent = angaben.beruf_name);
-    window._nlBeruf = angaben.beruf_name;
-    hinweisSchliessen();
-    document.getElementById('modal').classList.add('open');
-    document.body.style.overflow = 'hidden';
-
-    formularZuruecksetzen();
     ladeBewerteteBerufe();
+    hinweisSchliessen();
+
+    // Mit Löschcode weiter zu Stufe 2. Ohne Code (Datenbank-Spalte fehlt)
+    // lässt sich nichts zuordnen – dann gleich der Abschluss wie früher.
+    if (result.loeschcode) ergaenzungZeigen(result.loeschcode, angaben.beruf_name);
+    else abschlussZeigen(null, angaben.beruf_name);
   } finally {
     btn.textContent = 'Bewertung anonym abschicken';
     btn.disabled = false;
   }
+}
+
+// ── Stufe 2: freiwillige Ergänzung ──
+// Solange sie offen ist, steht hier der Löschcode der eben gespeicherten
+// Bewertung. Mit ihm weist sich die Ergänzung beim Server aus.
+let ergaenzung = null;
+
+function ergaenzungZeigen(code, berufName) {
+  ergaenzung = { code, beruf: berufName };
+  document.getElementById('bewerten-kurz').hidden = true;
+  document.getElementById('bewerten-mehr').hidden = false;
+  const box = document.getElementById('mehr-code');
+  if (box) { document.getElementById('mehr-code-wert').textContent = code; box.hidden = false; }
+  window.scrollTo(0, 0);
+}
+
+async function submitErgaenzung() {
+  const btn = document.getElementById('f-ergaenzen');
+  if (btn.disabled || !ergaenzung) return;
+  btn.disabled = true;
+  try {
+    const angaben = ergaenzungPruefen();
+    if (!angaben) return;
+    if (!Object.keys(angaben).length) { abschlussZeigen(ergaenzung.code, ergaenzung.beruf); return; }
+
+    btn.textContent = 'Wird gespeichert…';
+    const result = await secureSubmit('ergaenzen', { code: ergaenzung.code, ...angaben });
+    if (!result.ok) {
+      // Ältere Server-Fassung kennt die Aktion noch nicht
+      const text = result.error === 'Unbekannte Aktion'
+        ? 'Das Ergänzen klappt gerade nicht. Deine Bewertung ist aber gespeichert.'
+        : (result.error || 'Das hat nicht geklappt. Bitte versuch es nochmal.');
+      hinweis(text, 'fehler');
+      return;
+    }
+    abschlussZeigen(ergaenzung.code, ergaenzung.beruf);
+  } finally {
+    btn.textContent = 'Ergänzung speichern';
+    btn.disabled = false;
+  }
+}
+
+function ergaenzungUeberspringen() {
+  if (!ergaenzung) return;
+  abschlussZeigen(ergaenzung.code, ergaenzung.beruf);
+}
+
+// Danke-Fenster mit Löschcode und Newsletter, danach geht es zur Berufsseite
+function abschlussZeigen(code, berufName) {
+  const codeBox = document.getElementById('loeschcode-box');
+  if (codeBox) {
+    document.getElementById('loeschcode-wert').textContent = code || '';
+    codeBox.style.display = code ? 'block' : 'none';
+  }
+  // Berufsname ins Newsletter-Modal übernehmen
+  document.querySelectorAll('.nl-beruf-name').forEach(el => el.textContent = berufName);
+  window._nlBeruf = berufName;
+  hinweisSchliessen();
+  document.getElementById('modal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  formularZuruecksetzen();
 }
 
 // Leert das Bewertungsformular nach dem Absenden
@@ -521,6 +585,11 @@ function formularZuruecksetzen() {
   reglerZuruecksetzen();
   formStars.overall = 0;
   fortschrittAktualisieren();
+  // Zurück auf Stufe 1
+  ergaenzung = null;
+  const kurz = document.getElementById('bewerten-kurz'); if (kurz) kurz.hidden = false;
+  const mehr = document.getElementById('bewerten-mehr'); if (mehr) mehr.hidden = true;
+  const code = document.getElementById('mehr-code'); if (code) code.hidden = true;
 }
 
 // ════════════════════════════════════════
@@ -1190,6 +1259,13 @@ let currentBeruf = null;
 // SCHUTZ VOR DATENVERLUST
 // Warnt, wenn eine angefangene Bewertung verloren ginge
 // ════════════════════════════════════════
+// Rückfrage beim Verlassen: In Stufe 2 geht nur die Ergänzung verloren
+function verlassenFrage(wohin) {
+  return ergaenzung
+    ? `Deine Bewertung ist gespeichert, deine Ergänzung aber noch nicht. Trotzdem ${wohin}?`
+    : `Deine Bewertung ist noch nicht abgeschickt und geht verloren. Trotzdem ${wohin}?`;
+}
+
 function bewertungAngefangen() {
   // Nur relevant, solange das Bewertungsformular offen ist
   const seite = document.getElementById('page-bewerten');
@@ -1199,6 +1275,12 @@ function bewertungAngefangen() {
   // vorbelegt – es allein zählt nicht als "angefangen"
   const gefuellt = ['f-erwartet','f-alltag','f-freitext','f-gehalt']
     .some(id => (document.getElementById(id)?.value || '').trim().length > 0);
+  // In Stufe 2 ist die Bewertung schon gespeichert – dann zählt nur, was
+  // für die Ergänzung eingetragen wurde
+  if (ergaenzung) {
+    return gefuellt || !!document.querySelector('#page-bewerten .skill-opt.sel')
+      || ['f-bonus','f-jahre','f-region'].some(id => (document.getElementById(id)?.value || '') !== '');
+  }
   const ausgewaehlt = document.querySelector('#page-bewerten .skill-opt.sel')
     || document.querySelector('#page-bewerten .stern.aktiv')
     || document.querySelector('#page-bewerten .toggle-opt.sel')
@@ -1358,9 +1440,11 @@ function zurSuche() {
 function showPage(id, ausVerlauf) {
   // Angefangene Bewertung schützen, wenn woanders hin gewechselt wird
   if (!ausVerlauf && id !== 'bewerten' && bewertungAngefangen()) {
-    if (!confirm('Deine Bewertung ist noch nicht abgeschickt und geht verloren. Trotzdem wechseln?')) return;
+    if (!confirm(verlassenFrage('wechseln'))) return;
     formularZuruecksetzen();
   }
+  // Ergänzung offen gelassen: Die Bewertung steht, beim nächsten Mal wieder Stufe 1
+  if (id !== 'bewerten' && ergaenzung) formularZuruecksetzen();
   // Sicherstellen, dass ein Grundzustand im Verlauf liegt
   if (!ausVerlauf && verlaufAktiv) grundzustand();
 
@@ -1435,7 +1519,7 @@ window.addEventListener('popstate', (e) => {
   if (document.getElementById('modal').classList.contains('open')) { modalSchliessen(); zuletztBewertet = null; }
   const z = e.state;
   if (bewertungAngefangen()) {
-    const weiter = confirm('Deine Bewertung ist noch nicht abgeschickt und geht verloren. Trotzdem zurück?');
+    const weiter = confirm(verlassenFrage('zurück'));
     if (!weiter) {
       history.pushState({ seite: 'bewerten' }, '', '/bewerten');
       return;
@@ -1445,6 +1529,8 @@ window.addEventListener('popstate', (e) => {
     // Formular) – jetzt wirklich dorthin zurück, woher jemand kam
     if (z && z.seite === 'bewerten' && z.einstieg) { history.back(); return; }
   }
+
+  if (ergaenzung && !(z && z.seite === 'bewerten')) formularZuruecksetzen();
 
   verlaufAktiv = false;
   if (!z || z.seite === 'home') {
@@ -2210,7 +2296,7 @@ function fortschrittAktualisieren() {
   if (fuellung) fuellung.style.width = (fertig / punkte.length * 100) + '%';
   if (text) text.textContent = fertig === punkte.length
     ? 'Alles da – du kannst abschicken'
-    : `${fertig} von ${punkte.length} Pflichtangaben`;
+    : `${fertig} von ${punkte.length} Angaben`;
   if (wrap) wrap.classList.toggle('fertig', fertig === punkte.length);
 
   // Schritt-Karten abhaken

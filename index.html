@@ -435,8 +435,14 @@
     <div class="breadcrumb" style="margin-bottom:1rem">
       <span onclick="showPage('home')">Startseite</span> › Bewertung schreiben
     </div>
+
+    <!-- ══ Stufe 1: Kurzbewertung ══
+         Vier Angaben, dann ist die Bewertung gespeichert. Alles Weitere
+         fragt Stufe 2 danach freiwillig ab. Vorher stand alles auf einer
+         langen Seite, und Besucher aus den Anzeigen brachen ab. -->
+    <div id="bewerten-kurz">
     <h2>Beruf ehrlich bewerten</h2>
-    <p class="sub">Anonym und ohne Anmeldung. Dauert etwa drei Minuten.</p>
+    <p class="sub">Anonym und ohne Anmeldung. Vier Antworten, keine Minute.</p>
 
     <!-- Insi erklärt die Anonymität (Wortlaut deckt sich mit Datenschutz, Abschnitt 3) -->
     <div class="insi-hinweis">
@@ -447,13 +453,13 @@
     <!-- Fortschritt: zeigt, wie viel vom Pflichtteil schon steht -->
     <div class="fortschritt" id="fortschritt">
       <div class="fortschritt-leiste"><div class="fortschritt-fuellung" id="fortschritt-fuellung"></div></div>
-      <div class="fortschritt-text" id="fortschritt-text">0 von 4 Pflichtangaben</div>
+      <div class="fortschritt-text" id="fortschritt-text">0 von 4 Angaben</div>
     </div>
 
     <!-- Schritt 1: Beruf -->
     <section class="schritt" id="schritt-1">
       <div class="schritt-kopf">
-        <span class="schritt-nr">1</span>
+        <span class="schritt-nr"><span>1</span></span>
         <div>
           <h3>Welchen Beruf bewertest du?</h3>
           <p>Wähl ihn aus der Liste, damit deine Bewertung auf der richtigen Seite erscheint.</p>
@@ -469,6 +475,95 @@
       <!-- Honeypot: unsichtbar für Menschen, Bots füllen es aus -->
       <input type="text" id="hp-website" name="website" tabindex="-1" autocomplete="off"
         style="position:absolute;left:-9999px;top:-9999px;height:0;width:0;opacity:0" aria-hidden="true">
+      <!-- Honeypot: unsichtbar für Menschen, Bots füllen es aus -->
+      <input type="text" id="hp-website" name="website" tabindex="-1" autocomplete="off"
+        style="position:absolute;left:-9999px;top:-9999px;height:0;width:0;opacity:0" aria-hidden="true">
+    </section>
+
+    <!-- Schritt 2: Erwartung vs. Realität -->
+    <section class="schritt" id="schritt-2">
+      <div class="schritt-kopf">
+        <span class="schritt-nr"><span>2</span></span>
+        <div>
+          <h3>Erwartung und Wirklichkeit</h3>
+          <p>Denk an die Zeit, bevor du angefangen hast.</p>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label" for="f-erwartung">Wie viel von deinen Erwartungen hat sich bestätigt?</label>
+        <!-- Schieberegler 1–10. Er hat technisch immer einen Wert, deshalb
+             zählt er erst als ausgefüllt, wenn man ihn angefasst hat
+             (Klasse "gesetzt"). Vorher steht der Knopf grau in der Mitte. -->
+        <div class="regler" id="regler-erwartung">
+          <div class="regler-kopf">
+            <span class="regler-wert" id="regler-wert">–</span>
+            <span class="regler-text" id="regler-text">Schieb den Regler</span>
+          </div>
+          <input type="range" id="f-erwartung" class="regler-input" min="1" max="10" step="1" value="5"
+            aria-describedby="regler-text"
+            oninput="reglerSetzen(this.value)" onchange="reglerSetzen(this.value)"
+            onpointerup="reglerSetzen(this.value)">
+          <div class="regler-skala"><span>1 · ganz anders</span><span>10 · genau so</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Schritt 3: Gesamturteil (id bleibt schritt-4, daran hängen Prüfung und Fortschritt) -->
+    <section class="schritt" id="schritt-4">
+      <div class="schritt-kopf">
+        <span class="schritt-nr"><span>3</span></span>
+        <div>
+          <h3>Dein Gesamturteil</h3>
+          <p>Kurz und ehrlich – das lesen andere als Erstes.</p>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Gesamtbewertung</label>
+        <div class="sterne sterne-gross" id="stars-overall" role="radiogroup" aria-label="Gesamtbewertung">
+          <button type="button" class="stern" onclick="setStarForm('overall',1)" aria-label="1 von 5"></button>
+          <button type="button" class="stern" onclick="setStarForm('overall',2)" aria-label="2 von 5"></button>
+          <button type="button" class="stern" onclick="setStarForm('overall',3)" aria-label="3 von 5"></button>
+          <button type="button" class="stern" onclick="setStarForm('overall',4)" aria-label="4 von 5"></button>
+          <button type="button" class="stern" onclick="setStarForm('overall',5)" aria-label="5 von 5"></button>
+          <span class="sterne-text" id="sterne-text-overall">Tipp einen Stern an</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Würdest du diesen Beruf weiterempfehlen?</label>
+        <div class="toggle-group" id="f-empfehlung" role="group" aria-label="Würdest du diesen Beruf weiterempfehlen?">
+          <button type="button" class="toggle-opt yes" aria-pressed="false" onclick="selectToggle(this,'rec')">Ja, empfehle ich</button>
+          <button type="button" class="toggle-opt no" aria-pressed="false" onclick="selectToggle(this,'rec')">Eher nicht</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="submit-row">
+      <button class="btn-submit" id="f-absenden" type="button" onclick="submitBewertung()">Bewertung anonym abschicken</button>
+      <span class="anon-note">Ohne E-Mail, ohne Konto, ohne Namensnennung.</span>
+    </div>
+    </div>
+
+    <!-- ══ Stufe 2: freiwillige Ergänzung ══
+         Erscheint, sobald die Kurzbewertung gespeichert ist. Was hier
+         dazukommt, hängt der Server an dieselbe Bewertung (Aktion
+         "ergaenzen", ausgewiesen mit dem Löschcode). -->
+    <div id="bewerten-mehr" hidden>
+      <div class="mehr-kopf">
+        <img src="/insi/insi-jubel.webp" alt="" width="237" height="320" decoding="async">
+        <div>
+          <h2>Danke, deine Bewertung ist online!</h2>
+          <p class="sub">Magst du noch kurz mehr erzählen? Alles freiwillig – aber genau diese Details helfen anderen am meisten.</p>
+        </div>
+      </div>
+
+      <section class="schritt" id="schritt-mehr-1">
+        <div class="schritt-kopf">
+          <span class="schritt-nr"><span>👤</span></span>
+          <div>
+            <h3>Zu dir</h3>
+            <p>Damit andere deine Bewertung einordnen können.</p>
+          </div>
+        </div>
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="f-jahre">Berufsjahre</label>
@@ -507,53 +602,39 @@
           </select>
         </div>
       </div>
-    </section>
+      </section>
 
-    <!-- Schritt 2: Erwartung vs. Realität -->
-    <section class="schritt" id="schritt-2">
-      <div class="schritt-kopf">
-        <span class="schritt-nr">2</span>
-        <div>
-          <h3>Erwartung und Wirklichkeit</h3>
-          <p>Der wichtigste Teil – hier hilfst du anderen am meisten.</p>
-        </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="f-erwartet">Was hast du vom Job erwartet?</label>
-        <textarea id="f-erwartet" class="form-textarea" placeholder="Wie hast du dir den Job vorgestellt, bevor du angefangen hast? Ein, zwei Sätze reichen."></textarea>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="f-erwartung">Wie viel davon hat sich bestätigt? <span class="pflicht">Pflicht</span></label>
-        <!-- Schieberegler 1–10. Er hat technisch immer einen Wert, deshalb
-             zählt er erst als ausgefüllt, wenn man ihn angefasst hat
-             (Klasse "gesetzt"). Vorher steht der Knopf grau in der Mitte. -->
-        <div class="regler" id="regler-erwartung">
-          <div class="regler-kopf">
-            <span class="regler-wert" id="regler-wert">–</span>
-            <span class="regler-text" id="regler-text">Schieb den Regler</span>
+      <section class="schritt" id="schritt-mehr-2">
+        <div class="schritt-kopf">
+          <span class="schritt-nr"><span>💬</span></span>
+          <div>
+            <h3>In deinen Worten</h3>
+            <p>Ein, zwei Sätze reichen völlig.</p>
           </div>
-          <input type="range" id="f-erwartung" class="regler-input" min="1" max="10" step="1" value="5"
-            aria-describedby="regler-text"
-            oninput="reglerSetzen(this.value)" onchange="reglerSetzen(this.value)"
-            onpointerup="reglerSetzen(this.value)">
-          <div class="regler-skala"><span>1 · ganz anders</span><span>10 · genau so</span></div>
         </div>
-      </div>
-      <div class="form-group" style="margin-bottom:0">
-        <label class="form-label" for="f-alltag">Alltag gegen Stellenanzeige</label>
-        <textarea id="f-alltag" class="form-textarea" placeholder="Was versprechen die Anzeigen – und wie sieht dein Tag wirklich aus?"></textarea>
-      </div>
-    </section>
+        <div class="form-group">
+          <label class="form-label" for="f-freitext">Dein ehrlichster Satz über den Job</label>
+          <textarea id="f-freitext" class="form-textarea" placeholder="Was hättest du gern vorher gewusst?"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="f-erwartet">Was hast du vom Job erwartet?</label>
+          <textarea id="f-erwartet" class="form-textarea" placeholder="Wie hast du dir den Job vorgestellt, bevor du angefangen hast?"></textarea>
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="f-alltag">Alltag gegen Stellenanzeige</label>
+          <textarea id="f-alltag" class="form-textarea" placeholder="Was versprechen die Anzeigen – und wie sieht dein Tag wirklich aus?"></textarea>
+        </div>
+      </section>
 
-    <!-- Schritt 3: Skills & Gehalt -->
-    <section class="schritt" id="schritt-3">
-      <div class="schritt-kopf">
-        <span class="schritt-nr">3</span>
-        <div>
-          <h3>Was der Job wirklich braucht</h3>
-          <p>Nicht was in der Anzeige steht, sondern was du im Alltag brauchst.</p>
+      <!-- id bleibt schritt-3, dorthin springt die Prüfung beim Gehalt -->
+      <section class="schritt" id="schritt-3">
+        <div class="schritt-kopf">
+          <span class="schritt-nr"><span>🛠️</span></span>
+          <div>
+            <h3>Was der Job wirklich braucht</h3>
+            <p>Nicht was in der Anzeige steht, sondern was du im Alltag brauchst.</p>
+          </div>
         </div>
-      </div>
 
       <div class="skill-gruppe">
         <div class="skill-gruppe-titel">Persönlich</div>
@@ -649,44 +730,13 @@
         </div>
       </div>
       <div class="gehalt-vorschau" id="gehalt-vorschau" aria-live="polite"></div>
-    </section>
+      </section>
 
-    <!-- Schritt 4: Gesamturteil -->
-    <section class="schritt" id="schritt-4">
-      <div class="schritt-kopf">
-        <span class="schritt-nr">4</span>
-        <div>
-          <h3>Dein Gesamturteil</h3>
-          <p>Kurz und ehrlich – das lesen andere als Erstes.</p>
-        </div>
+      <div class="submit-row">
+        <button class="btn-submit" id="f-ergaenzen" type="button" onclick="submitErgaenzung()">Ergänzung speichern</button>
+        <button class="btn-text" type="button" onclick="ergaenzungUeberspringen()">Nein danke, fertig</button>
+        <p class="mehr-code" id="mehr-code" hidden>🔑 Dein Löschcode: <code id="mehr-code-wert"></code><br>Notier ihn dir, falls du die Bewertung später löschen willst.</p>
       </div>
-      <div class="form-group">
-        <label class="form-label">Gesamtbewertung <span class="pflicht">Pflicht</span></label>
-        <div class="sterne sterne-gross" id="stars-overall" role="radiogroup" aria-label="Gesamtbewertung">
-          <button type="button" class="stern" onclick="setStarForm('overall',1)" aria-label="1 von 5"></button>
-          <button type="button" class="stern" onclick="setStarForm('overall',2)" aria-label="2 von 5"></button>
-          <button type="button" class="stern" onclick="setStarForm('overall',3)" aria-label="3 von 5"></button>
-          <button type="button" class="stern" onclick="setStarForm('overall',4)" aria-label="4 von 5"></button>
-          <button type="button" class="stern" onclick="setStarForm('overall',5)" aria-label="5 von 5"></button>
-          <span class="sterne-text" id="sterne-text-overall">Tipp einen Stern an</span>
-        </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Würdest du diesen Beruf weiterempfehlen? <span class="pflicht">Pflicht</span></label>
-        <div class="toggle-group" id="f-empfehlung" role="group" aria-label="Würdest du diesen Beruf weiterempfehlen?">
-          <button type="button" class="toggle-opt yes" aria-pressed="false" onclick="selectToggle(this,'rec')">Ja, empfehle ich</button>
-          <button type="button" class="toggle-opt no" aria-pressed="false" onclick="selectToggle(this,'rec')">Eher nicht</button>
-        </div>
-      </div>
-      <div class="form-group" style="margin-bottom:0">
-        <label class="form-label" for="f-freitext">Dein ehrlichster Satz über den Job</label>
-        <textarea id="f-freitext" class="form-textarea" placeholder="Was hättest du gern vorher gewusst?"></textarea>
-      </div>
-    </section>
-
-    <div class="submit-row">
-      <button class="btn-submit" id="f-absenden" type="button" onclick="submitBewertung()">Bewertung anonym abschicken</button>
-      <span class="anon-note">Ohne E-Mail, ohne Konto, ohne Namensnennung.</span>
     </div>
   </div>
 </div>

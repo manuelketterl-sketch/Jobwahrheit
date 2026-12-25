@@ -437,12 +437,13 @@
     </div>
 
     <!-- ══ Stufe 1: Kurzbewertung ══
-         Vier Angaben, dann ist die Bewertung gespeichert. Alles Weitere
+         Beruf, Erwartung, Regler, Sterne und Empfehlung, dann ist die
+         Bewertung gespeichert. Alles Weitere
          fragt Stufe 2 danach freiwillig ab. Vorher stand alles auf einer
          langen Seite, und Besucher aus den Anzeigen brachen ab. -->
     <div id="bewerten-kurz">
     <h2>Beruf ehrlich bewerten</h2>
-    <p class="sub">Anonym und ohne Anmeldung. Vier Antworten, keine Minute.</p>
+    <p class="sub">Anonym und ohne Anmeldung. Dauert nur eine Minute.</p>
 
     <!-- Insi erklärt die Anonymität (Wortlaut deckt sich mit Datenschutz, Abschnitt 3) -->
     <div class="insi-hinweis">
@@ -489,8 +490,12 @@
           <p>Denk an die Zeit, bevor du angefangen hast.</p>
         </div>
       </div>
+      <div class="form-group">
+        <label class="form-label" for="f-erwartet">Wie hast du dir den Job vorgestellt?</label>
+        <textarea id="f-erwartet" class="form-textarea" placeholder="Bevor du angefangen hast – ein, zwei Sätze reichen."></textarea>
+      </div>
       <div class="form-group" style="margin-bottom:0">
-        <label class="form-label" for="f-erwartung">Wie viel von deinen Erwartungen hat sich bestätigt?</label>
+        <label class="form-label" for="f-erwartung">Wie viel davon hat sich bestätigt?</label>
         <!-- Schieberegler 1–10. Er hat technisch immer einen Wert, deshalb
              zählt er erst als ausgefüllt, wenn man ihn angefasst hat
              (Klasse "gesetzt"). Vorher steht der Knopf grau in der Mitte. -->
@@ -615,10 +620,6 @@
         <div class="form-group">
           <label class="form-label" for="f-freitext">Dein ehrlichster Satz über den Job</label>
           <textarea id="f-freitext" class="form-textarea" placeholder="Was hättest du gern vorher gewusst?"></textarea>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="f-erwartet">Was hast du vom Job erwartet?</label>
-          <textarea id="f-erwartet" class="form-textarea" placeholder="Wie hast du dir den Job vorgestellt, bevor du angefangen hast?"></textarea>
         </div>
         <div class="form-group" style="margin-bottom:0">
           <label class="form-label" for="f-alltag">Alltag gegen Stellenanzeige</label>

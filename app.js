@@ -427,8 +427,10 @@ async function bewertungPruefen() {
     return fehltNoch('Bitte sag noch, ob du den Beruf weiterempfiehlst.', 'schritt-4', 'f-empfehlung');
 
   // Alles Weitere fragt Stufe 2 nach dem Speichern ab (ergaenzungPruefen)
+  const erwartet = document.getElementById('f-erwartet')?.value?.trim() || null;
   return {
     beruf_name: formBeruf.name,
+    was_erwartet: erwartet,
     bewertung_erwartung: formStars.expect,
     bewertung_gesamt: formStars.overall,
     weiterempfehlung: empfehlung.classList.contains('yes'),
@@ -455,7 +457,6 @@ function ergaenzungPruefen() {
   const angaben = {
     berufsjahre: wert('f-jahre'),
     region: wert('f-region'),
-    was_erwartet: wert('f-erwartet'),
     alltag_vs_stelle: wert('f-alltag'),
     skills: skills.length ? skills : null,
     gehalt_brutto: gehalt,
@@ -1278,7 +1279,10 @@ function bewertungAngefangen() {
   // In Stufe 2 ist die Bewertung schon gespeichert – dann zählt nur, was
   // für die Ergänzung eingetragen wurde
   if (ergaenzung) {
-    return gefuellt || !!document.querySelector('#page-bewerten .skill-opt.sel')
+    // Die Erwartung gehört zur Kurzbewertung und ist schon gespeichert
+    const mehrGefuellt = ['f-alltag','f-freitext','f-gehalt']
+      .some(id => (document.getElementById(id)?.value || '').trim().length > 0);
+    return mehrGefuellt || !!document.querySelector('#page-bewerten .skill-opt.sel')
       || ['f-bonus','f-jahre','f-region'].some(id => (document.getElementById(id)?.value || '') !== '');
   }
   const ausgewaehlt = document.querySelector('#page-bewerten .skill-opt.sel')

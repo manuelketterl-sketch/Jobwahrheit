@@ -17,8 +17,13 @@ const LIMITS: Record<string, number> = {
   suche: 120,
   synonym: 20,
   hilfreich: 30,
-  loeschen: 10
+  loeschen: 10,
+  ergaenzen: 10
 }
+
+// Wie lange nach dem Absenden eine Bewertung noch ergänzt werden darf.
+// Die Ergänzung folgt direkt auf die Kurzbewertung; danach ist sie zu.
+const ERGAENZEN_FRIST_MS = 2 * 60 * 60 * 1000
 
 // Das Captcha gilt nur für Texte, die veröffentlicht werden. Suche, „Hilfreich“
 // und Meldungen müssen ohne gehen: Die Suche läuft bei jedem Tastendruck, und
@@ -343,6 +348,73 @@ Deno.serve(async (req) => {
       .delete().eq('loesch_hash', await sha256(code)).select('id')
     if (error) return fail('Löschen fehlgeschlagen. Bitte schreib uns an info@jobinsides.de.', 500)
     if (!treffer?.length) return fail('Zu diesem Code gibt es keine Bewertung.', 404)
+    return ok()
+  }
+
+  // ── Kurzbewertung ergänzen ──
+  // Seit Dezember 2026 kommt die Bewertung in zwei Stufen: erst Beruf, Regler,
+  // Sterne und Empfehlung, danach freiwillig der Rest. Die zweite Stufe weist
+  // sich mit dem Löschcode aus, den nur der Verfasser kennt. Sie füllt nur
+  // Felder, die noch leer sind, und nur kurz nach dem Absenden.
+  else if (action === 'ergaenzen') {
+    await supabase.from('submissions_log').insert([{ ip_hash: ipHash, aktion: action }])
+    const code = codeNormal(d.code)
+    if (!code) return fail('Die Ergänzung ließ sich keiner Bewertung zuordnen.')
+    const { data: bw, error: lesefehler } = await supabase.from('bewertungen')
+      .select('id, beruf_name, bewertung_gesamt, created_at, berufsjahre, region, was_erwartet, alltag_vs_stelle, skills, gehalt_brutto, bonus_monatsgehaelter, freitext')
+      .eq('loesch_hash', await sha256(code)).maybeSingle()
+    if (lesefehler) return speicherFehler(lesefehler)
+    if (!bw) return fail('Die Bewertung gibt es nicht mehr.', 404)
+    if (Date.now() - new Date(bw.created_at).getTime() > ERGAENZEN_FRIST_MS)
+      return fail('Die Bewertung lässt sich jetzt nicht mehr ergänzen.', 403)
+
+    let gehalt: number | null = Math.round(Number(d.gehalt_brutto))
+    if (!Number.isFinite(gehalt) || gehalt < 100 || gehalt > 30000) gehalt = null
+    let bonus: number | null = null
+    if (d.bonus_monatsgehaelter !== null && d.bonus_monatsgehaelter !== undefined && d.bonus_monatsgehaelter !== '') {
+      const b = Number(d.bonus_monatsgehaelter)
+      if (Number.isFinite(b) && b >= 0 && b <= 6) bonus = Math.round(b * 2) / 2
+    }
+    let skills: string[] | null = null
+    if (Array.isArray(d.skills)) {
+      skills = [...new Set(d.skills as string[])].filter(s => SKILLS.includes(s))
+      if (!skills.length) skills = null
+    }
+    const was_erwartet = str(d.was_erwartet, 2000)
+    const alltag_vs_stelle = str(d.alltag_vs_stelle, 2000)
+    const freitext = str(d.freitext, 3000)
+    if (enthaeltKontaktdaten(was_erwartet, alltag_vs_stelle, freitext))
+      return fail(HINWEIS_KONTAKTDATEN)
+
+    const neu: Record<string, unknown> = {
+      berufsjahre: auswahl(d.berufsjahre, BERUFSJAHRE),
+      region: auswahl(d.region, REGIONEN),
+      was_erwartet, alltag_vs_stelle, skills,
+      gehalt_brutto: gehalt,
+      bonus_monatsgehaelter: bonus,
+      freitext
+    }
+    // Nur leere Felder füllen, nichts Bestehendes überschreiben
+    const aenderung: Record<string, unknown> = {}
+    for (const [feld, wert] of Object.entries(neu)) {
+      if (wert !== null && (bw as any)[feld] === null) aenderung[feld] = wert
+    }
+    if (!Object.keys(aenderung).length) return ok()
+
+    const { error } = await supabase.from('bewertungen').update(aenderung).eq('id', bw.id)
+    if (error) return speicherFehler(error)
+
+    // Texte erst jetzt: Der Betreiber bekommt sie wie bei einer neuen Bewertung
+    if (aenderung.was_erwartet || aenderung.alltag_vs_stelle || aenderung.freitext) {
+      const mail = betreiberInformieren('bewertung', {
+        beruf_name: bw.beruf_name + ' (Ergänzung)',
+        bewertung_gesamt: bw.bewertung_gesamt,
+        was_erwartet: aenderung.was_erwartet ?? null,
+        alltag_vs_stelle: aenderung.alltag_vs_stelle ?? null,
+        freitext: aenderung.freitext ?? null
+      })
+      ;(globalThis as any).EdgeRuntime?.waitUntil?.(mail)
+    }
     return ok()
   }
 

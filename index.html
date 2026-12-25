@@ -32,6 +32,13 @@
 <meta name="twitter:title" content="JobInsides – Wir bewerten die Arbeit, nicht den Arbeitgeber">
 <meta name="twitter:description" content="Anonyme Erfahrungsberichte von Menschen, die den Job machen: Alltag, Gehalt, Belastung.">
 <meta name="twitter:image" content="https://jobinsides.de/og-bild.png?v=2">
+<!-- Wir haben keinen Dunkelmodus. Ohne diese Angabe färben manche Handy-
+     Browser helle Seiten selbst um, und Teile werden unlesbar. -->
+<meta name="color-scheme" content="only light">
+<!-- Grundfarben als Rückfall: Lädt tokens.css einmal nicht, bleiben Text und
+     Knöpfe trotzdem zu sehen. Sonst gelten die Werte aus tokens.css. -->
+<style>html{--ink:#0d1b1a;--accent:#00bfa6;background:#fff;color:#0d1b1a;color-scheme:only light}</style>
+<link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/fonts.css">
 <link rel="stylesheet" href="/styles.css">
 <!-- Verbindung zur Datenbank schon aufbauen, während die Seite lädt -->
@@ -86,7 +93,7 @@
       <!-- autocomplete="off": iOS liest "Beruf" als Berufsbezeichnung aus der
            Kontaktkarte und bietet an, das Feld damit auszufüllen. Die übrigen
            Attribute verhindern Großschreibung und Autokorrektur im Suchfeld. -->
-      <input class="search-input" id="suche-start" type="text" placeholder="Beruf suchen, z.B. Elektriker, Pflegefachkraft…"
+      <input class="search-input" id="suche-start" type="text" placeholder="Beruf suchen, z.B. Elektriker"
         aria-label="Beruf suchen"
         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       <button class="search-btn" type="button" onmousedown="event.preventDefault()" onclick="sucheAbschicken()">Suchen</button>
@@ -175,7 +182,7 @@
   <section class="aufruf">
     <div class="aufruf-box">
       <h2 class="aufruf-titel">Du machst den Job?<br>Dann weiß niemand besser, wie er ist.</h2>
-      <p class="aufruf-text">Drei Minuten, anonym, ohne Anmeldung. Irgendwo sitzt gerade jemand, der überlegt, ob er deinen Beruf lernen soll. Du kannst ihm die Antwort geben, die du damals gern gehabt hättest.</p>
+      <p class="aufruf-text">Eine Minute, anonym, ohne Anmeldung. Irgendwo sitzt gerade jemand, der überlegt, ob er deinen Beruf lernen soll. Du kannst ihm die Antwort geben, die du damals gern gehabt hättest.</p>
       <button class="btn-submit" style="max-width:340px" onclick="showPage('bewerten')">Beruf bewerten</button>
       <span class="anon-note">Ohne E-Mail, ohne Konto, ohne Namensnennung.</span>
     </div>
@@ -265,7 +272,7 @@
           </p>
           <ul class="eb-liste">
             <li>Du brauchst keinen Account und nennst keinen Arbeitgeber.</li>
-            <li>Drei Minuten reichen – Pflicht sind nur drei kurze Fragen.</li>
+            <li>Eine Minute reicht: drei kurze Schritte, alles Weitere ist freiwillig.</li>
             <li>Jemand, der gerade über diesen Beruf nachdenkt, liest sie als Erstes.</li>
           </ul>
           <button class="btn-submit" onclick="showPage('bewerten')">Erste Bewertung schreiben</button>
@@ -454,7 +461,7 @@
     <!-- Fortschritt: zeigt, wie viel vom Pflichtteil schon steht -->
     <div class="fortschritt" id="fortschritt">
       <div class="fortschritt-leiste"><div class="fortschritt-fuellung" id="fortschritt-fuellung"></div></div>
-      <div class="fortschritt-text" id="fortschritt-text">0 von 4 Angaben</div>
+      <div class="fortschritt-text" id="fortschritt-text">0 von 3 Schritten</div>
     </div>
 
     <!-- Schritt 1: Beruf -->
@@ -467,15 +474,12 @@
         </div>
       </div>
       <div class="form-group" style="position:relative;margin-bottom:.9rem">
-        <input id="f-beruf" class="form-input" type="text" placeholder="Beruf eingeben, z.B. Pflegefachkraft"
+        <input id="f-beruf" class="form-input" type="text" placeholder="Beruf eingeben, z.B. Erzieher"
           aria-label="Welchen Beruf bewertest du?" aria-describedby="f-beruf-hinweis"
           autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
         <div class="search-dropdown" id="f-beruf-dropdown" style="border-radius:14px"></div>
         <p class="form-fehlt" id="f-beruf-hinweis" role="status"></p>
       </div>
-      <!-- Honeypot: unsichtbar für Menschen, Bots füllen es aus -->
-      <input type="text" id="hp-website" name="website" tabindex="-1" autocomplete="off"
-        style="position:absolute;left:-9999px;top:-9999px;height:0;width:0;opacity:0" aria-hidden="true">
       <!-- Honeypot: unsichtbar für Menschen, Bots füllen es aus -->
       <input type="text" id="hp-website" name="website" tabindex="-1" autocomplete="off"
         style="position:absolute;left:-9999px;top:-9999px;height:0;width:0;opacity:0" aria-hidden="true">
@@ -491,7 +495,7 @@
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label" for="f-erwartet">Wie hast du dir den Job vorgestellt?</label>
+        <label class="form-label" for="f-erwartet">Wie hast du dir den Job vorgestellt? <span class="optional">optional</span></label>
         <textarea id="f-erwartet" class="form-textarea" placeholder="Bevor du angefangen hast – ein, zwei Sätze reichen."></textarea>
       </div>
       <div class="form-group" style="margin-bottom:0">
@@ -504,10 +508,9 @@
             <span class="regler-wert" id="regler-wert">–</span>
             <span class="regler-text" id="regler-text">Schieb den Regler</span>
           </div>
+          <!-- Bedienung: siehe reglerEinrichten() in app.js -->
           <input type="range" id="f-erwartung" class="regler-input" min="1" max="10" step="1" value="5"
-            aria-describedby="regler-text"
-            oninput="reglerSetzen(this.value)" onchange="reglerSetzen(this.value)"
-            onpointerup="reglerSetzen(this.value)">
+            aria-describedby="regler-text" aria-valuetext="noch nicht gewählt">
           <div class="regler-skala"><span>1 · ganz anders</span><span>10 · genau so</span></div>
         </div>
       </div>
@@ -519,7 +522,7 @@
         <span class="schritt-nr"><span>3</span></span>
         <div>
           <h3>Dein Gesamturteil</h3>
-          <p>Kurz und ehrlich – das lesen andere als Erstes.</p>
+          <p>Das sehen andere als Erstes.</p>
         </div>
       </div>
       <div class="form-group">

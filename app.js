@@ -394,37 +394,78 @@ async function secureSubmit(action, data) {
   }
 }
 
-// Sagt, was noch fehlt, und bringt die Stelle ins Bild. Liefert null, damit
-// bewertungPruefen() direkt damit abbrechen kann.
+// Stufe 2: sagt, was nicht stimmt, und bringt die Stelle ins Bild. Liefert
+// null, damit ergaenzungPruefen() direkt damit abbrechen kann.
 function fehltNoch(text, schritt, feldId, dauer) {
   hinweis(text, 'fehler', dauer);
-  const karte = document.getElementById(schritt);
-  const feld = feldId && document.getElementById(feldId);
-  karte?.classList.add('fehlt');
-  // Beim Beruf an den oberen Rand: Darunter klappt die Liste auf
-  if (schritt === 'schritt-1') karte.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  else (feld || karte)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const feld = document.getElementById(feldId);
+  document.getElementById(schritt)?.classList.add('fehlt');
+  feld?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   feld?.focus({ preventScroll: true });
   return null;
 }
 
-// Prüft das Formular. Liefert die fertigen Angaben oder null, wenn etwas fehlt.
+// Was im Pflichtteil noch fehlt, in der Reihenfolge der Seite
+function offeneAngaben() {
+  const empfehlung = document.querySelector('#f-empfehlung .toggle-opt.sel');
+  const offen = [];
+  if (!formBeruf) offen.push({
+    schritt: 'schritt-1',
+    text: document.getElementById('f-beruf').value.trim()
+      ? 'Wähl deinen Beruf bitte aus der Liste, damit die Bewertung auf der richtigen Seite landet.'
+      : 'Trag hier bitte deinen Beruf ein.'
+  });
+  if (!formStars.expect) offen.push({ schritt: 'schritt-2', text: 'Schieb bitte noch den Regler.' });
+  if (!formStars.overall || !empfehlung) offen.push({
+    schritt: 'schritt-4',
+    text: formStars.overall ? 'Sag bitte noch, ob du den Beruf weiterempfiehlst.'
+      : empfehlung ? 'Vergib bitte noch Sterne.'
+      : 'Vergib bitte noch Sterne und sag, ob du den Beruf weiterempfiehlst.'
+  });
+  return offen;
+}
+
+// Nach dem ersten „Abschicken“ mit Lücken: alle offenen Schritte markieren.
+// Die Meldung steht im Schritt selbst. Unten eingeblendet lag sie am Handy
+// über den Antworten, und man erfuhr immer nur den ersten Fehler.
+let gemahnt = false;
+function offeneMarkieren() {
+  const offen = gemahnt ? offeneAngaben() : [];
+  document.querySelectorAll('#bewerten-kurz .schritt').forEach(karte => {
+    const o = offen.find(x => x.schritt === karte.id);
+    karte.classList.toggle('fehlt', !!o);
+    let p = karte.querySelector('.schritt-fehler');
+    if (!p) {
+      if (!o) return;
+      p = document.createElement('p');
+      p.className = 'schritt-fehler';
+      p.setAttribute('role', 'alert');
+      karte.querySelector('.schritt-kopf').after(p);
+    }
+    if (p.textContent !== (o ? o.text : '')) p.textContent = o ? o.text : '';
+  });
+  return offen;
+}
+
+// Prüft Stufe 1. Liefert die fertigen Angaben oder null, wenn etwas fehlt.
 async function bewertungPruefen() {
-  if (!(await formBerufPruefen())) {
-    if (!document.getElementById('f-beruf').value.trim())
-      return fehltNoch('Bitte trag deinen Beruf ein.', 'schritt-1', 'f-beruf');
-    fehltNoch('Bitte wähl deinen Beruf aus der Liste, damit die Bewertung auf der richtigen Seite landet.', 'schritt-1', 'f-beruf');
-    sucheFormular.abschicken();
+  await formBerufPruefen();
+  gemahnt = true;
+  const offen = offeneMarkieren();
+  if (offen.length) {
+    const erster = offen[0].schritt;
+    // Mit Überschrift und Meldung ins Bild holen, unter Navigation und Fortschritt
+    document.getElementById(erster).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (erster === 'schritt-1' && document.getElementById('f-beruf').value.trim()) sucheFormular.abschicken();
+    // Am Handy kein Fokus: Tastatur und Suchliste würden die Meldung verdrängen
+    else if (!matchMedia('(pointer: coarse)').matches) document.querySelector(
+      erster === 'schritt-1' ? '#f-beruf' : erster === 'schritt-2' ? '#f-erwartung'
+        : formStars.overall ? '#f-empfehlung .toggle-opt' : '#stars-overall .stern'
+    ).focus({ preventScroll: true });
     return null;
   }
-  if (!formStars.expect)
-    return fehltNoch('Bitte schieb den Regler bei „Wie viel davon hat sich bestätigt?“.', 'schritt-2', 'f-erwartung');
-  if (!formStars.overall)
-    return fehltNoch('Bitte vergib noch Sterne als Gesamtbewertung.', 'schritt-4', 'stars-overall');
-  // Ohne Antwort wurde hier früher „Eher nicht“ gespeichert
+  gemahnt = false;
   const empfehlung = document.querySelector('#f-empfehlung .toggle-opt.sel');
-  if (!empfehlung)
-    return fehltNoch('Bitte sag noch, ob du den Beruf weiterempfiehlst.', 'schritt-4', 'f-empfehlung');
 
   // Alles Weitere fragt Stufe 2 nach dem Speichern ab (ergaenzungPruefen)
   const erwartet = document.getElementById('f-erwartet')?.value?.trim() || null;
@@ -585,6 +626,7 @@ function formularZuruecksetzen() {
   gehaltBestaetigt = null;
   reglerZuruecksetzen();
   formStars.overall = 0;
+  gemahnt = false;
   fortschrittAktualisieren();
   // Zurück auf Stufe 1
   ergaenzung = null;
@@ -1806,7 +1848,7 @@ function suchfelderEinrichten() {
     gewaehlt: b => { synonymBestaetigen(b.name); formBerufSetzen(b); },
     ersatz: berufUeberStellenanzeigen,
     gesucht: protokolliereSuche,
-    nichts: 'Diesen Namen kennt unsere Liste nicht. Nimm den ähnlichsten Beruf – was du genau machst, kannst du unten beschreiben.'
+    nichts: 'Diesen Namen kennt unsere Liste nicht. Nimm den ähnlichsten Beruf – was du genau machst, kannst du nach dem Abschicken ergänzen.'
   });
   // Wer nur tippt und weitergeht: Ist klar, was gemeint ist, setzen wir den
   // Beruf ein. Sonst steht unter dem Feld, dass noch eine Auswahl fehlt.
@@ -2124,7 +2166,7 @@ const formStars = { expect: 0, overall: 0 };
 
 // Was die Sterne bedeuten – erscheint neben der Auswahl
 const STERN_TEXTE = {
-  overall: ['', 'Würde ich nicht nochmal machen', 'Eher anstrengend', 'Geht so', 'Kann ich empfehlen', 'Richtig guter Job']
+  overall: ['', 'Würde ich nicht nochmal machen', 'Eher anstrengend', 'Geht so', 'Guter Job', 'Richtig guter Job']
 };
 
 // ── Erwartung: Schieberegler 1–10 ─────────────────────────────
@@ -2154,7 +2196,65 @@ function reglerSetzen(wert) {
   if (feld) feld.style.setProperty('--fuellung', ((v - 1) / 9 * 100) + '%');
   setText('regler-wert', v + '/10');
   setText('regler-text', ERWARTUNG_TEXTE[v]);
+  if (feld) feld.setAttribute('aria-valuetext', `${v} von 10: ${ERWARTUNG_TEXTE[v]}`);
   fortschrittAktualisieren();
+}
+
+// Am Handy stellt der Browser den Regler schon beim Berühren um – auch wenn
+// jemand nur weiterscrollen will. So entstanden Angaben, die niemand gemacht
+// hat, und „Bewertung gestartet“ zählte fürs bloße Vorbeiscrollen. Das iPhone
+// macht es umgekehrt: Dort passiert nur etwas, wenn man genau den Knopf trifft.
+// Deshalb rechnen wir Berührungen selbst aus. Es gilt, wer kurz antippt oder
+// seitlich schiebt. Maus und Tastatur überlassen wir dem Browser.
+function reglerEinrichten() {
+  const feld = document.getElementById('f-erwartung');
+  if (!feld) return;
+  let finger = null;   // läuft gerade eine Berührung?
+
+  // Der Wert unter dem Finger. Der Knopf ist rund 32 px breit und bleibt an
+  // beiden Enden ganz auf der Leiste, daher der Rand.
+  const wertBei = x => {
+    const r = feld.getBoundingClientRect(), rand = 16;
+    const anteil = (x - r.left - rand) / (r.width - 2 * rand);
+    return Math.round(1 + 9 * Math.min(1, Math.max(0, anteil)));
+  };
+  const zuruecknehmen = () => {
+    const { vorher, angabe } = finger;
+    finger = null;
+    feld.value = vorher;
+    if (angabe) reglerSetzen(angabe);
+    else { reglerZuruecksetzen(); fortschrittAktualisieren(); }
+  };
+
+  feld.addEventListener('pointerdown', e => {
+    finger = e.pointerType === 'mouse' ? null
+      : { x: e.clientX, y: e.clientY, vorher: feld.value, angabe: formStars.expect, schiebt: false };
+  });
+  feld.addEventListener('pointermove', e => {
+    if (!finger) return;
+    const dx = Math.abs(e.clientX - finger.x), dy = Math.abs(e.clientY - finger.y);
+    if (dx > 8 && dx > dy * 1.5) finger.schiebt = true;
+    if (finger.schiebt) { feld.value = wertBei(e.clientX); reglerSetzen(feld.value); }
+  });
+  feld.addEventListener('input', e => {
+    if (!finger) { reglerSetzen(feld.value); return; }
+    // Der Browser hat den Knopf mitten in der Berührung versetzt: zurück damit
+    feld.value = finger.schiebt ? formStars.expect : finger.vorher;
+    e.stopPropagation();
+  });
+  feld.addEventListener('pointerup', e => {
+    if (!finger) { reglerSetzen(feld.value); return; }   // Maus: auch die Mitte (5) ist wählbar
+    const dx = Math.abs(e.clientX - finger.x), dy = Math.abs(e.clientY - finger.y);
+    const gewollt = finger.schiebt
+      ? !(dy > 40 && dy > dx * 1.5)      // sonst war es doch ein Scrollversuch
+      : Math.hypot(dx, dy) < 14;         // angetippt
+    if (!gewollt) { zuruecknehmen(); return; }
+    finger = null;
+    feld.value = wertBei(e.clientX);
+    feld.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  // Der Browser hat die Berührung zum Scrollen übernommen
+  feld.addEventListener('pointercancel', () => { if (finger) zuruecknehmen(); });
 }
 
 function reglerZuruecksetzen() {
@@ -2162,7 +2262,11 @@ function reglerZuruecksetzen() {
   const box = document.getElementById('regler-erwartung');
   const feld = document.getElementById('f-erwartung');
   if (box) box.classList.remove('gesetzt');
-  if (feld) { feld.value = 5; feld.style.setProperty('--fuellung', '44.4%'); }
+  if (feld) {
+    feld.value = 5;
+    feld.style.setProperty('--fuellung', '44.4%');
+    feld.setAttribute('aria-valuetext', 'noch nicht gewählt');
+  }
   setText('regler-wert', '–');
   setText('regler-text', 'Schieb den Regler');
 }
@@ -2255,6 +2359,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     gruppe.addEventListener('mouseleave', () => sterne.forEach(x => x.classList.remove('vorschau')));
   });
+  reglerEinrichten();
   fortschrittAktualisieren();
 
   // Für die Anzeigen-Auswertung: Jemand hat angefangen, das Formular
@@ -2284,7 +2389,8 @@ function skillWaehlen(el) {
   if (z) z.innerHTML = n ? `<strong>${n}</strong> ausgewählt` : '';
 }
 
-// Zeigt, wie viele Pflichtangaben stehen – und markiert erledigte Schritte
+// Zeigt, wie weit der Pflichtteil ist – und markiert erledigte Schritte.
+// Der Text zählt wie die Nummern auf der Seite, der Balken jede Antwort.
 function fortschrittAktualisieren() {
   const beruf = !!formBeruf;
   const erwartung = formStars.expect > 0;
@@ -2292,6 +2398,7 @@ function fortschrittAktualisieren() {
   const empfehlung = !!document.querySelector('#f-empfehlung .toggle-opt.sel');
 
   const punkte = [beruf, erwartung, gesamt, empfehlung];
+  const schritte = [beruf, erwartung, gesamt && empfehlung];
   const fertig = punkte.filter(Boolean).length;
 
   const fuellung = document.getElementById('fortschritt-fuellung');
@@ -2300,12 +2407,14 @@ function fortschrittAktualisieren() {
   if (fuellung) fuellung.style.width = (fertig / punkte.length * 100) + '%';
   if (text) text.textContent = fertig === punkte.length
     ? 'Alles da – du kannst abschicken'
-    : `${fertig} von ${punkte.length} Angaben`;
+    : `${schritte.filter(Boolean).length} von ${schritte.length} Schritten`;
   if (wrap) wrap.classList.toggle('fertig', fertig === punkte.length);
 
   // Schritt-Karten abhaken
-  const gemahnt = document.querySelectorAll('.schritt.fehlt');
-  if (gemahnt.length) { gemahnt.forEach(el => el.classList.remove('fehlt')); hinweisSchliessen(); }
+  offeneMarkieren();
+  // Stufe 2 (Gehalt) meldet sich noch über die Leiste unten
+  const offenInStufe2 = document.querySelectorAll('#bewerten-mehr .schritt.fehlt');
+  if (offenInStufe2.length) { offenInStufe2.forEach(el => el.classList.remove('fehlt')); hinweisSchliessen(); }
   document.getElementById('schritt-1')?.classList.toggle('erledigt', beruf);
   document.getElementById('schritt-2')?.classList.toggle('erledigt', erwartung);
   document.getElementById('schritt-4')?.classList.toggle('erledigt', gesamt && empfehlung);

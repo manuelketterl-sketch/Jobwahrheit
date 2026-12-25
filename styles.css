@@ -1,4 +1,6 @@
-@import url("/tokens.css");
+/* Farben und Abstände stehen in tokens.css. Die Seite lädt sie selbst: Über
+   @import kam sie erst nach dieser Datei an, und fehlte sie, war der Text auf
+   dunklem Grund unsichtbar. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; }
 body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); color: var(--ink); overflow-x: hidden; }
@@ -751,6 +753,11 @@ h1 em { color: var(--accent); font-style: normal; }
 .schritt.erledigt { border-color: rgba(0,191,166,.35); }
 /* Hier fehlt noch eine Angabe – nach „Abschicken“ gesetzt, beim Ausfüllen wieder weg */
 .schritt.fehlt { border-color: #e8552d; box-shadow: 0 0 0 4px rgba(232,85,45,.1); }
+.schritt-fehler {
+  margin: -.35rem 0 1.1rem; padding: .6rem .85rem; border-radius: 12px;
+  background: #fdeee9; color: #a93a19; font-size: .9rem; font-weight: 600; line-height: 1.4;
+}
+.schritt-fehler:empty { display: none; }
 .schritt-kopf { display: flex; gap: .9rem; align-items: flex-start; margin-bottom: 1.25rem; }
 .schritt-nr {
   flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%;
@@ -774,8 +781,8 @@ h1 em { color: var(--accent); font-style: normal; }
   color: var(--ink); margin-bottom: .5rem;
 }
 .form-label .pflicht, .form-label .optional {
-  font-size: .68rem; font-weight: 700; padding: .12rem .5rem; border-radius: 99px;
-  margin-left: .4rem; vertical-align: middle;
+  display: inline-block; font-size: .68rem; font-weight: 700; padding: .12rem .5rem;
+  border-radius: 99px; vertical-align: middle;
 }
 .form-label .pflicht { background: rgba(0,191,166,.12); color: var(--accent-deep); }
 .form-label .optional { background: var(--bg-soft); color: var(--muted); }
@@ -840,6 +847,7 @@ h1 em { color: var(--accent); font-style: normal; }
   --fuellung: 44.4%;
   -webkit-appearance: none; appearance: none;
   width: 100%; height: 36px; margin: 0; background: transparent; cursor: pointer;
+  touch-action: pan-y;   /* senkrecht scrollt die Seite, seitlich schiebt der Regler */
 }
 .regler-input:focus { outline: none; }
 .regler-input::-webkit-slider-runnable-track {
@@ -852,7 +860,7 @@ h1 em { color: var(--accent); font-style: normal; }
 .regler-input::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
   width: 30px; height: 30px; border-radius: 50%; margin-top: -10px;
-  background: #fff; border: 3px solid #c9d3d0;
+  background: #fff; border: 3px solid #a9b8b3;
   box-shadow: 0 2px 8px rgba(13,27,26,.18);
   transition: border-color .2s, transform .15s;
 }
@@ -865,7 +873,7 @@ h1 em { color: var(--accent); font-style: normal; }
 .regler.gesetzt .regler-input::-moz-range-progress { background: var(--accent); }
 .regler-input::-moz-range-thumb {
   width: 24px; height: 24px; border-radius: 50%;
-  background: #fff; border: 3px solid #c9d3d0; box-shadow: 0 2px 8px rgba(13,27,26,.18);
+  background: #fff; border: 3px solid #a9b8b3; box-shadow: 0 2px 8px rgba(13,27,26,.18);
 }
 .regler.gesetzt .regler-input::-moz-range-thumb { border-color: var(--accent); }
 .regler-skala {
@@ -880,11 +888,13 @@ h1 em { color: var(--accent); font-style: normal; }
   padding: 0; border-radius: 50%; position: relative;
   transition: transform .15s cubic-bezier(.34,1.56,.64,1);
 }
+/* Leere Sterne mit Kontur: Reines Hellgrau war auf Weiß kaum zu erkennen */
 .stern::before {
   content: '★'; font-size: 32px; line-height: 44px; display: block;
-  color: #dde5e2; transition: color .15s, transform .15s;
+  color: #f1f5f3; -webkit-text-stroke: 1.5px #8fa19b;
+  transition: color .15s, transform .15s;
 }
-.stern.aktiv::before, .stern.vorschau::before { color: #ffb020; }
+.stern.aktiv::before, .stern.vorschau::before { color: #ffb020; -webkit-text-stroke-color: #ffb020; }
 .stern:hover { transform: scale(1.15); }
 .stern:active { transform: scale(.9); }
 .stern.gerade::before { animation: sternPop .35s cubic-bezier(.34,1.56,.64,1); }
@@ -1342,7 +1352,7 @@ h1 em { color: var(--accent); font-style: normal; }
   h1 { font-size: 2.4rem; margin-bottom: 1rem; }
   .hero-sub { font-size: 1rem; margin-bottom: 2rem; }
   .hero-badge { font-size: .76rem; padding: .4rem .9rem; margin-bottom: 1.5rem; }
-  .search-input { padding: 1.05rem 5.6rem 1.05rem 1.25rem; font-size: 16px; min-height: 54px; }
+  .search-input { padding: 1.05rem 6.7rem 1.05rem 1.25rem; font-size: 16px; min-height: 54px; text-overflow: ellipsis; }
   .search-btn { padding: .65rem 1.1rem; font-size: .85rem; min-height: 40px; }
   /* Art des Berufs unter den Namen – nebeneinander brach „Kraftfahrzeug-
      mechatroniker/in - Personenkraftwagentechnik“ auf vier Zeilen um */
@@ -1411,6 +1421,7 @@ h1 em { color: var(--accent); font-style: normal; }
   .form-page h2 { font-size: 1.8rem; }
   .form-page .sub { font-size: .92rem; margin-bottom: 1.1rem; }
   .fortschritt { top: 60px; padding: .6rem 0; }
+  .schritt, #schritt-1 .form-group { scroll-margin-top: 122px; }
   .schritt { padding: 1.25rem 1.1rem; border-radius: 18px; }
   .schritt-kopf { gap: .7rem; margin-bottom: 1rem; }
   .schritt-kopf h3 { font-size: 1.05rem; }
@@ -1419,7 +1430,7 @@ h1 em { color: var(--accent); font-style: normal; }
   .sterne { gap: .15rem; }
   .stern { width: 46px; height: 46px; }
   .stern::before { font-size: 34px; line-height: 46px; }
-  .sterne-gross .stern { width: 54px; height: 54px; }
+  .sterne-gross .stern { width: clamp(44px, 15vw, 54px); height: 54px; }   /* fünf nebeneinander, auch bei 320 px */
   .sterne-gross .stern::before { font-size: 42px; line-height: 54px; }
   .sterne-text { width: 100%; margin: .35rem 0 0 .3rem; min-width: 0; }
   .skill-opt { padding: .65rem .95rem; min-height: 42px; font-size: .86rem; }

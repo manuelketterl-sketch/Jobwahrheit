@@ -1,6 +1,7 @@
 /* Gemeinsame Farben, Schatten und Abstände aller JobInsides-Seiten.
    Änderungen hier wirken überall. */
 :root {
+  color-scheme: only light;   /* kein Dunkelmodus, auch nicht vom Browser erzwungen */
   --bg: #ffffff;
   --bg-soft: #f3f7f6;
   --ink: #0d1b1a;
